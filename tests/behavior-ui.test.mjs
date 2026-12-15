@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import S from '../src/studio-core.js';import E from '../src/platformer-core.js';import V from '../src/visual-rules.js';import A from '../src/rom-analyzer.js';import B from '../src/behavior-schema.js';import Demo from '../src/behavior-demo.js';import {mountBehavior} from '../src/behavior-ui.mjs';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+const ctx={fillRect(){},fillText(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}};
+class El{constructor(){this.children=[];this.value='';this.classList={toggle(){}};this.events={};this.width=256;this.height=240;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;this.value=x[0]?.value??'';}getContext(){return ctx;}addEventListener(n,f){this.events[n]=f;}}
+const els=Object.fromEntries([...html.matchAll(/\bid="(bf[^"]+)"/g)].map(m=>[m[1],new El()]));els.bfNative.width=320;els.bfPlot.width=780;els.bfPlot.height=170;els.bfSource.value='original';
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:()=>new El()};globalThis.confirm=()=>true;
+let p=S.project(),bytes=null,exports=[],changes=0;
+const ui=mountBehavior({S,E,V,B,A,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:()=>{},onChange:()=>changes++});
+const click=id=>els[id].events.click();await ui.show();assert.equal(els.bfRun.disabled,true);await click('bfDemo');await ui.show();assert.equal(els.bfMapRows.children.length,18);assert.equal(els.bfRun.disabled,false);
+await click('bfRun');assert.match(els.bfResult.textContent,/1800 \/ 1800/);assert.equal(els.bfStats.children.length,18);assert.ok(els.bfWriterRows.children.length);
+els.bfField.value='9';els.bfField.events.change();assert.match(els.bfWriterInfo.textContent,/200 записей CPU/);
+await click('bfNext');assert.match(els.bfPage.textContent,/31–60/);
+await click('bfHeader');assert.equal(exports.at(-1)[0],'behavior_replay.h');assert.match(exports.at(-1)[1],/namespace BehaviorCheck/);await click('bfCsv');assert.equal(exports.at(-1)[1].split('\n').length,1801);await click('bfJson');assert.equal(JSON.parse(exports.at(-1)[1]).matched,1800);
+els.bfMapSelect.value='0';els.bfMapSelect.events.change();els.bfOffset.value='1';await click('bfApply');assert.equal(p.behaviorCompare.mappings[0].offset,1);assert.equal(els.bfResults.hidden,true);
+els.bfScript.value='5 RIGHT';await click('bfSaveScript');await click('bfRun');assert.match(els.bfResult.textContent,/85 \/ 90/);
+els.bfScript.value='1 LEFT+RIGHT';await click('bfSaveScript');assert.match(els.bfStatus.textContent,/Некорректный сценарий/);assert.equal(p.behaviorCompare.segments[0].frames,5);
+els.bfScript.value='100 RIGHT';const running=click('bfRun');await click('bfCancel');await running;assert.equal(els.bfResults.hidden,true);assert.match(els.bfStatus.textContent,/отменено/);
+ui.hide();assert.equal(els.bfRun.disabled,true);assert.ok(changes>=4);
+console.log('Behavior UI: demo, mappings, script, chart/frame and writer drill-down, exports, mismatch, cancellation.');

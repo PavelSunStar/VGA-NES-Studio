@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountFlow} from '../src/data-flow-ui.mjs';import {makeFlow} from '../src/data-flow.mjs';import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/data-flow-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(df[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({Source:'original',Area:'ALL',Address:'',Offset:'001000'}))els['df'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let {p,bytes}=makeFlow({S,A,Demo}).demo(),exports=[],named=0;
+const ui=mountFlow({S,A,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;ui.invalidate();ui.show();},download:(n,d)=>exports.push([n,d]),status:()=>{},onNamed:()=>named++});
+ui.show();els.dfDemo.onclick();await els.dfRun.onclick();assert.match(els.dfSummary.textContent,/128 узлов · 19 записей · 1 переходов/);assert.equal(els.dfWrites.children.length,19);assert.match(els.dfSelected.textContent,/RAM \$0300 ← \$32/);assert.match(els.dfRoots.textContent,/Данные PRG \$001000 = \$12.*Данные PRG \$001001 = \$07/);
+els.dfName.value='tile_value';els.dfNameButton.onclick();assert.equal(named,1);assert.equal(Object.values(p.logic)[0].ram['0300'],'tile_value');
+els.dfSliceExport.onclick();const sl=JSON.parse(exports[0][1]);assert.equal(sl.selected.address,0x300);assert.ok(sl.chain.roots.some(n=>n.offset===0x1000));
+els.dfFind.onclick();assert.match(els.dfQueryInfo.textContent,/10 записей · 1 переходов/);assert.equal(els.dfWrites.children.length,10);
+els.dfArea.value='PPU';els.dfArea.onchange();assert.equal(els.dfWrites.children.length,1);els.dfWrites.children[0].children[0].children[0].onclick();assert.match(els.dfSelected.textContent,/PPU \$2007 ← \$31/);assert.equal(els.dfNameButton.disabled,true);
+els.dfBranches.children[0].children[0].children[0].onclick();assert.match(els.dfSelected.textContent,/BNE · Z=1 · нет перехода/);
+els.dfClear.onclick();els.dfArea.value='RAM';els.dfAddress.value='0302';els.dfAddress.onchange();assert.equal(els.dfWrites.children.length,1);
+els.dfExport.onclick();assert.equal(JSON.parse(exports[1][1]).writes.length,19);ui.invalidate();assert.equal(els.dfResults.hidden,true);
+els.dfAddress.value='';els.dfScript.value='bad';await els.dfRun.onclick();assert.match(els.dfStatus.textContent,/Строка/);
+els.dfScript.value='120 NONE';const pending=els.dfRun.onclick();ui.hide();await pending;assert.equal(els.dfResults.hidden,true);
+console.log('Data Flow UI: original fixture, selected slice, forward query, RAM/PPU filters, branches, scoped symbols, JSON and cancellation.');

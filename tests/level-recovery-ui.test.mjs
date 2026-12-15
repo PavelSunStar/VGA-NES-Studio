@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountLevelRecovery} from '../src/level-recovery-ui.mjs';
+import {makeLevelRecovery} from '../src/level-recovery.mjs';
+import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import G from '../src/graphics-core.js';import E from '../src/platformer-core.js';import Demo from '../src/level-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+const ctx={fillRect(){},strokeRect(){},clearRect(){},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}};
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';this.width=256;this.height=240;}replaceChildren(...x){this.children=x;if(this.tag==='select')this.value=x[0]?.value??'';}getContext(){return ctx;}getBoundingClientRect(){return {left:0,top:0,width:512,height:240};}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(lr[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({Source:'original',Camera:'ppu',Warm:'8',Stride:'4',Slot:'0',RamX:'0022',RamY:'',Layer:'evidence',Brush:'inspect',ObjectType:'coin'}))els['lr'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let {p,bytes}=makeLevelRecovery({S,G,A,E,Demo}).demo(),exports=[],imported=-1;
+const ui=mountLevelRecovery({S,A,G,E,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:()=>{},onImport:i=>{imported=i;}});
+ui.show();assert.equal(els.lrRun.disabled,false);await els.lrRun.onclick();assert.match(els.lrSummary.textContent,/32 × 15 · наблюдались 480\/480/);assert.equal(els.lrResults.hidden,false);
+els.lrMap.onclick({clientX:26*16+8,clientY:12*16+8});assert.match(els.lrCellInfo.textContent,/остановок 20/);
+els.lrApply.onclick();assert.match(els.lrSummary.textContent,/задано коллизий 1/);
+els.lrAddObject.onclick();assert.equal(els.lrPlaced.children.length,1);els.lrRemoveObject.onclick();assert.equal(els.lrPlaced.children.length,0);els.lrAddObject.onclick();
+els.lrBrush.value='solid';els.lrMap.onclick({clientX:15*16+8,clientY:13*16+8});assert.match(els.lrSummary.textContent,/задано коллизий 2/);
+els.lrExport.onclick();const r=JSON.parse(exports[0][1]);assert.equal(exports[0][0],'level-recovery.json');assert.equal(r.placements.length,1);
+els.lrImport.onclick();assert.equal(imported,1);assert.equal(p.levels[1].col.reduce((a,b)=>a+b,0),2);assert.equal(E.level(p,1).objects[0].type,'coin');
+ui.hide();assert.equal(els.lrResults.hidden,false);ui.invalidate();assert.equal(els.lrResults.hidden,true);
+ui.show();els.lrScript.value='bad';await els.lrRun.onclick();assert.match(els.lrStatus.textContent,/Строка/);els.lrScript.value='360 NONE';const pending=els.lrRun.onclick();ui.hide();await pending;assert.equal(els.lrResults.hidden,true);
+console.log('Level Recovery UI: capture, inspect, approve evidence, paint collision, place object, report, editable level import, invalidate and cancellation.');

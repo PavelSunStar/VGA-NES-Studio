@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import demo from '../src/preview-demo.js';
+import {createCore,rgba,supportedMappers,buttons} from '../src/nes-preview.mjs';
+const rom=demo.rom(),baseline=rom.slice();
+let frames=0,frame,peak=0;
+const n=createCore(rom,{onFrame:f=>{frames++;frame=Uint32Array.from(f)},onAudioSample:(l,r)=>{peak=Math.max(peak,Math.abs(l),Math.abs(r));}});
+for(let i=0;i<30;i++)n.frame();
+assert.equal(frames,30);assert.equal(frame.length,256*240);assert.ok(new Set(frame).size>3);
+const x=n.cpu.mem[0x20],before=peak;
+n.buttonDown(1,buttons.BUTTON_RIGHT);n.buttonDown(1,buttons.BUTTON_A);
+for(let i=0;i<15;i++)n.frame();
+assert.ok(n.cpu.mem[0x20]>x);assert.ok(peak>.05);n.buttonUp(1,buttons.BUTTON_RIGHT);n.buttonUp(1,buttons.BUTTON_A);
+assert.deepEqual(rom,baseline);
+let editedFrame,originalFrame;
+const working=rom.slice();working.fill(0,16+16384+4*16,16+16384+8*16);
+const orig=createCore(rom,{onFrame:f=>{originalFrame=Uint32Array.from(f)}});
+const edited=createCore(working,{onFrame:f=>{editedFrame=Uint32Array.from(f)}});
+for(let i=0;i<30;i++){orig.frame();edited.frame();}
+assert.notDeepEqual(originalFrame,editedFrame);assert.deepEqual(rom,baseline);
+assert.deepEqual([...rgba([0x123456],new Uint8Array(4))],[0x56,0x34,0x12,255]);
+for(const m of [0,1,2,3,4,5,7,9,66])assert.ok(supportedMappers.includes(m));
+assert.equal(supportedMappers.length,21);
+assert.throws(()=>createCore(new Uint8Array(2)));
+console.log('PASS: JSNES original fixture · CPU/PPU/APU · controller · edited CHR distinct · original ROM unchanged · RGBA · 21 mapper IDs');

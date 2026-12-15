@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountTranslator} from '../src/native-translator-ui.mjs';import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/structure-demo.js';import ControlDemo from '../src/control-demo.js';import DF from '../src/data-flow-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(nt[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({Source:'original',W:'16',H:'12',Mapping:'0=0,1=1,2=2,3=3',Name:'Imported',Solid:'1'}))els['nt'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let p=Demo.project(S),bytes=Demo.rom(),exports=[],imported=-1;
+const ui=mountTranslator({S,A,Demo,ControlDemo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;ui.invalidate();ui.show();},download:(n,d)=>exports.push([n,d]),status:()=>{},onImport:i=>imported=i});
+ui.show();els.ntDemo.onclick();await els.ntRun.onclick();assert.match(els.ntSummary.textContent,/4 подтверждённых ядер · 2 завершённых вызовов/);assert.match(els.ntVerify.textContent,/192\/192 байт · исходный вход/);assert.match(els.ntKernelInfo.textContent,/61 → 192 B/);assert.match(els.ntCallIO.textContent,/Входы RAM до первой записи: \$0025/);assert.match(els.ntCpp.textContent,/while \(i < src_size\)/);assert.equal(els.ntRunRows.children.length,30);
+els.ntInput.value=els.ntInput.value.replace(/^(.. )../,'$101');els.ntInput.oninput();assert.equal(els.ntHeader.disabled,true);els.ntApply.onclick();assert.match(els.ntVerify.textContent,/авторский вариант/);els.ntIRExport.onclick();assert.equal(JSON.parse(exports.at(-1)[1]).verified,false);
+els.ntReset.onclick();els.ntHeader.onclick();els.ntInputHeader.onclick();assert.equal(exports.at(-2)[0],'native_kernel.h');assert.equal(exports.at(-1)[0],'native_input.h');els.ntImport.onclick();assert.deepEqual(p.levels[imported].map,Demo.map(0));
+els.ntKernel.value='1';els.ntKernel.onchange();assert.match(els.ntKernelInfo.textContent,/Records FF/);assert.equal(els.ntImport.disabled,true);els.ntSaveKernel.onclick();assert.equal(p.nativeKernels[0].ir.kind,'records-ff3');assert.ok(p.nativeKernels[0].origin);els.ntKernel.value='2';els.ntKernel.onchange();assert.match(els.ntKernelInfo.textContent,/59 → 192 B/);els.ntCallRegs.textContent&&assert.match(els.ntCallRegs.textContent,/Вход: A=/);els.ntReport.onclick();assert.equal(JSON.parse(exports.at(-1)[1]).kernels.length,4);
+els.ntInput.value='01';els.ntInput.oninput();els.ntApply.onclick();assert.equal(els.ntHeader.disabled,true);assert.match(els.ntStatus.textContent,/неполная пара/);els.ntReset.onclick();assert.equal(els.ntHeader.disabled,false);
+els.ntCopyDemo.onclick();await els.ntRun.onclick();assert.match(els.ntKernelInfo.textContent,/Indexed copy/);assert.equal(els.ntRleRuns.hidden,true);assert.match(els.ntVerify.textContent,/8\/8 байт/);
+ui.invalidate();bytes=DF.rom();await els.ntRun.onclick();assert.match(els.ntKernelInfo.textContent,/Точный шаблон не подтверждён/);assert.equal(els.ntHeader.disabled,true);
+els.ntScript.value='120 NONE';const pending=els.ntRun.onclick();ui.hide();await pending;assert.equal(els.ntResults.hidden,true);
+console.log('Native translator UI: two RLE/copy kernels, calls, edited status, C++/input/JSON export, editable level import, invalid and cancelled runs.');

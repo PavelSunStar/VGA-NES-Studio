@@ -1,0 +1,21 @@
+# Keep local ROMs and audio dumps out of this public repository.
+*.nes
+*.fds
+*.nsf
+*.nsfe
+*.chr
+*.sav
+*.state
+*.vgaproject
+*.vgatracker
+*.vgaapu
+*.zip
+# Local builds, generated outputs, development caches.
+node_modules/
+build/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+.DS_Store

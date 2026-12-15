@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import F from '../src/fsm-schema.js';import Demo from '../src/fsm-demo.js';import {mountFSM} from '../src/fsm-ui.mjs';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+class El{constructor(){this.children=[];this.value='';this.classList={toggle(){}};this.events={};this.attrs={};}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;this.value=x[0]?.value??'';}setAttribute(k,v){this.attrs[k]=v;}addEventListener(n,f){this.events[n]=f;}}
+const els=Object.fromEntries([...html.matchAll(/\bid="(fsm[^"]+)"/g)].map(m=>[m[1],new El()]));els.fsmSource.value='original';
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:()=>new El(),createElementNS:()=>new El()};globalThis.confirm=()=>true;
+let p=S.project(),bytes=null,exports=[],changes=0;
+const ui=mountFSM({S,A,F,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:()=>{},onChange:()=>changes++});
+const click=id=>els[id].events.click();await ui.show();assert.equal(els.fsmRun.disabled,true);await click('fsmDemo');await ui.show();assert.equal(els.fsmRun.disabled,false);
+await click('fsmRun');assert.match(els.fsmEvidenceInfo.textContent,/4 состояний · 20 переходов · 121 обучающих кадров · 12 кандидатов/);assert.equal(els.fsmObsRuns.children.length,4);
+await click('fsmPropose');assert.equal(p.stateMachine.machine.rules.length,12);assert.equal(els.fsmStateRows.children.length,4);assert.ok(els.fsmGraph.children.length>4);
+await click('fsmReplay');assert.match(els.fsmReplayInfo.textContent,/160 \/ 160/);
+els.fsmStateName.value='Idle';await click('fsmStateApply');assert.equal(p.stateMachine.machine.states[0].name,'Idle');assert.equal(els.fsmReplayBox.hidden,true);
+els.fsmRuleSelect.value='1';els.fsmRuleSelect.events.change();els.fsmMinAge.value='1';await click('fsmRuleApply');await click('fsmReplay');assert.match(els.fsmReplayInfo.textContent,/первое: movement кадр 1/);
+await click('fsmRuleUp');assert.equal(p.stateMachine.machine.rules[0].inputValue,2);
+await click('fsmHeader');assert.equal(exports.at(-1)[0],'state_machine.h');await click('fsmCheckHeader');assert.equal(exports.at(-1)[0],'fsm_replay.h');await click('fsmMachineJson');assert.equal(JSON.parse(exports.at(-1)[1]).machine.states[0].name,'Idle');await click('fsmEvidenceJson');assert.equal(JSON.parse(exports.at(-1)[1]).analysis.samples,121);
+els.fsmStateValue.value='4';els.fsmStateName.value='Hit';await click('fsmStateAdd');assert.equal(p.stateMachine.machine.states.length,5);await click('fsmStateDelete');assert.equal(p.stateMachine.machine.states.length,4);
+const run=click('fsmRun');await click('fsmCancel');await run;assert.equal(els.fsmEvidence.hidden,true);assert.match(els.fsmStatus.textContent,/отменён/);
+ui.hide();assert.equal(els.fsmRun.disabled,true);assert.ok(changes>=6);
+console.log('FSM UI: source, capture, graph, candidate authoring, editing/priority, replay/mismatch, headers and JSON, cancellation.');

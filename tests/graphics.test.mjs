@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import G from '../src/graphics-core.js';
+import S from '../src/studio-core.js';
+import demo from '../src/preview-demo.js';
+import {createCore} from '../src/nes-preview.mjs';
+const nes=createCore(demo.rom());for(let i=0;i<35;i++)nes.frame();
+const p=nes.ppu,raw=p.vramMem.slice(),oam=p.spriteMem.slice();
+const snapshot=G.capture(p,{frame:35,source:'original',mapper:0});
+assert.deepEqual(p.vramMem,raw);assert.deepEqual(p.spriteMem,oam);
+const tableBefore=p.f_spPatternTable;p.f_spPatternTable=1;assert.equal(G.capture(p,{}).spriteTable,1);p.f_spPatternTable=tableBefore;
+assert.equal(snapshot.patterns.length,8192);assert.equal(snapshot.tables.length,4);assert.equal(snapshot.oam.length,256);
+assert.equal(snapshot.colors.length,32);assert.ok(snapshot.colors.every(c=>/^#[0-9a-f]{6}$/.test(c)));
+for(let i=0;i<4;i++)assert.deepEqual(snapshot.tables[i],Array.from({length:1024},(_,j)=>p.vramMem[p.vramMirrorTable[0x2000+i*1024+j]]));
+assert.equal(G.sheet(snapshot,0).p.length,256*128);
+assert.equal(G.table(snapshot,0).p.length,256*240);
+const project=S.project(),before=project.palette.slice(),oldPixels=project.sprites[0].p.slice();
+const idx=G.importSprite(project,snapshot,G.sprite(snapshot,0));assert.equal(idx,1);
+const index=G.importMap(project,snapshot,0,'Captured page');
+assert.equal(index,1);assert.equal(project.levels[1].w,16);assert.equal(project.levels[1].h,15);assert.equal(project.levels[1].map.length,240);assert.ok(project.levels[1].col.every(v=>v===0));
+assert.ok(project.tiles.length<241,'deduplication');assert.equal(project.palette[0],before[0]);assert.deepEqual(project.sprites[0].p,oldPixels);
+S.validate(project);assert.match(S.header(project,'all'),/game_tiles/);assert.match(S.header(project,'all'),/level_1_map/);
+// Pixel, attribute quadrants, OAM flip and 8x16 bank rules.
+const s=structuredClone(snapshot);s.patterns.fill(0);s.patterns[0]=0x80;s.patterns[8]=0x40;s.bgTable=0;s.tables[0].fill(0);s.tables[0][960]=0b11100100;
+assert.equal(G.tile(s,0,0).p[0],1);assert.equal(G.tile(s,0,0).p[1],2);assert.equal(G.tile(s,0,4).p[2],32);
+const t=G.table(s,0);assert.equal(t.p[0],1);assert.equal(t.p[16],5);assert.equal(t.p[16*256],9);assert.equal(t.p[16*256+16],13);
+s.spriteHeight=16;s.spriteTable=0;s.oam[1]=1;s.oam[2]=0;const bank=256*16;s.patterns[bank]=0x80;s.patterns[bank+16+7+8]=0x01;
+let im=G.sprite(s,0);assert.equal(im.h,16);assert.equal(im.p[0],17);assert.equal(im.p[127],18);assert.equal(im.p[1],32);
+s.oam[2]=0xc1;im=G.sprite(s,0);assert.equal(im.p[0],22);assert.equal(im.p[127],21);
+const full=S.project();full.tiles=Array.from({length:256},()=>S.blank(16,16));const old=JSON.stringify(full);assert.throws(()=>G.importMap(full,snapshot,0,'fail'));assert.equal(JSON.stringify(full),old);
+// No silent recoloring when all palette entries are used.
+const exhausted=S.project();exhausted.sprites[0]={w:16,h:16,p:Array.from({length:256},(_,i)=>i)};const another=structuredClone(snapshot);another.colors[1]='#010203';const old2=JSON.stringify(exhausted);assert.throws(()=>G.importSprite(exhausted,another,{w:1,h:1,p:[1]}));assert.equal(JSON.stringify(exhausted),old2);
+console.log('PASS: read-only mapped PPU capture, palette quadrants, CHR, OAM flip/8x16, deduplicated VGA map, valid headers, atomic capacity failures');

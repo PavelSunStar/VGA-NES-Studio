@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountRecovery} from '../src/recovery-ui.mjs';import {makeRecovery} from '../src/recovery-core.mjs';
+import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import G from '../src/graphics-core.js';import Demo from '../src/preview-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+const ctx={fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}};
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';this.width=256;this.height=240;}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;if(this.tag==='select')this.value=x[0]?.value??'';}getContext(){return ctx;}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(rec[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+els.recSource.value='original';els.recFilter.value='all';
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let {p,bytes}=makeRecovery({S,A,G,Demo}).demo(),exports=[],imp=null,opened=false,lastStatus='';
+const ui=mountRecovery({S,A,G,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:s=>{lastStatus=s;},onImport:a=>{imp=a;},onNamed(){},openPorting:()=>{opened=true;}});
+ui.show();assert.equal(els.recRun.disabled,false);await els.recRun.onclick();assert.match(els.recSummary.textContent,/100 кадров · 4 треков/);assert.equal(els.recResults.hidden,false);assert.equal(els.recTrackRows.children.length,4);assert.equal(els.recCycle.children.length,2);assert.equal(els.recGroupRows.children.length,1);assert.match(els.recRamAddr.value,/0020/);
+els.recRamName.value='player_x';await els.recNameSave.onclick();assert.equal(p.logic[ui.getReport().romSha256].ram['0020'],'player_x');
+await els.recImportCycle.onclick();assert.deepEqual(imp,{first:1,count:2});
+els.recEvent.value='1';els.recEvent.onchange();await els.recEventGo.onclick();assert.match(els.recFrameInfo.textContent,/Кадр 27/);assert.ok(els.recEventRows.children.some(r=>r.children[1].textContent==='$0022'));
+els.recRamAddr.value='0022';els.recRamAddr.oninput();assert.match(els.recRamValue.textContent,/0 → 10/);await els.recNameSave.onclick();
+await els.recExport.onclick();assert.equal(exports[0][0],'game-logic-recovery.json');assert.equal(JSON.parse(exports[0][1]).frames.length,101);
+await els.recOpenPorting.onclick();assert.ok(opened);
+els.recFilter.value='animated';els.recFilter.onchange();assert.equal(els.recTrackRows.children.length,1);
+ui.hide();assert.ok(ui.getReport());ui.invalidate();assert.equal(els.recResults.hidden,true);assert.equal(ui.getReport(),undefined);
+els.recScript.value='bad';await els.recRun.onclick();assert.match(lastStatus,/Строка/);
+els.recScript.value='360 NONE';const pending=els.recRun.onclick();ui.hide();await pending;assert.equal(ui.getReport(),undefined);assert.equal(els.recResults.hidden,true);
+console.log('Recovery UI: script, capture, tracks, animation import, co-motion, event jump, RAM annotation, report export, filters and cancellation.');

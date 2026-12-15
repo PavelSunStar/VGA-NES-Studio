@@ -1,0 +1,50 @@
+name: Compatibility tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tests/analysis-pro.test.cjs
+      - run: node tests/analyzer-ui.test.cjs
+      - run: node tests/analyzer.test.cjs
+      - run: node tests/behavior-ui.test.mjs
+      - run: node tests/behavior.test.mjs
+      - run: node tests/book.test.cjs
+      - run: node tests/control-flow-ui.test.mjs
+      - run: node tests/control-flow.test.mjs
+      - run: node tests/core.test.cjs
+      - run: node tests/data-flow-ui.test.mjs
+      - run: node tests/data-flow.test.mjs
+      - run: node tests/debugger-ui.test.mjs
+      - run: node tests/debugger.test.mjs
+      - run: node tests/default-rom.test.cjs
+      - run: node tests/fsm-ui.test.mjs
+      - run: node tests/fsm.test.mjs
+      - run: node tests/game-logic.test.mjs
+      - run: node tests/graphics.test.mjs
+      - run: node tests/level-recovery-ui.test.mjs
+      - run: node tests/level-recovery.test.mjs
+      - run: node tests/music.test.mjs
+      - run: node tests/native-pipeline-ui.test.mjs
+      - run: node tests/native-pipeline.test.mjs
+      - run: node tests/native-translator-ui.test.mjs
+      - run: node tests/native-translator.test.mjs
+      - run: node tests/opcodes.test.mjs
+      - run: node tests/porting-ui.test.mjs
+      - run: node tests/porting.test.mjs
+      - run: node tests/preview.test.mjs
+      - run: node tests/recovery-ui.test.mjs
+      - run: node tests/recovery.test.mjs
+      - run: node tests/rom-header.test.cjs
+      - run: node tests/runtime-analysis.test.mjs
+      - run: node tests/structure-ui.test.mjs
+      - run: node tests/structure.test.mjs
+      - run: node tests/studio.test.cjs
+      - run: node tools/rom-smoke.mjs --demo 90
+      - run: node tests/split-ui.test.cjs

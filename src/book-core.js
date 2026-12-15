@@ -1,0 +1,12 @@
+/* MIT — small teaching models. These run isolated from Studio's emulator. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.NESBook=api;})(typeof globalThis==='object'?globalThis:this,function(){
+'use strict';
+const hex=(n,w=2)=>n.toString(16).toUpperCase().padStart(w,'0');
+function parseHex(s,max=255){if(typeof s!=='string'||! /^(?:\$|0x)?[0-9a-f]+$/i.test(s.trim()))throw Error('Введите шестнадцатеричное число.');const n=parseInt(s.trim().replace(/^\$|^0x/i,''),16);if(!Number.isSafeInteger(n)||n>max)throw Error('Число вне диапазона.');return n;}
+function adc(a,b,c){if(![a,b].every(n=>Number.isInteger(n)&&n>=0&&n<=255)||![0,1].includes(c))throw Error('ADC: неверные параметры');const sum=a+b+c,result=sum&255;return {result,C:Number(sum>255),Z:Number(result===0),N:Number((result&128)!==0),V:Number((~(a^b)&(a^result)&128)!==0)};}
+function address(a){if(!Number.isInteger(a)||a<0||a>65535)throw Error('Адрес CPU вне диапазона.');if(a<0x2000)return {region:'CPU RAM (2 КиБ)',canonical:a&0x7ff};if(a<0x4000)return {region:'Регистры PPU',canonical:0x2000+(a&7)};if(a===0x4014)return {region:'OAM DMA',canonical:a};if(a===0x4016)return {region:'Контроллер 1 / общий strobe',canonical:a};if(a===0x4017)return {region:'Контроллер 2 (чтение) / APU (запись)',canonical:a};if(a<0x4018)return {region:'APU / I/O',canonical:a};if(a<0x4020)return {region:'Тестовая область CPU',canonical:a};if(a<0x6000)return {region:'Картридж / расширение',canonical:a};if(a<0x8000)return {region:'Картридж (часто PRG RAM)',canonical:a};return {region:'Картридж (обычно PRG ROM / mapper)',canonical:a};}
+function uxrom(a,bank,count){if(!Number.isInteger(a)||a<0x8000||a>0xffff||!Number.isInteger(count)||count<2||count>256||!Number.isInteger(bank)||bank<0||bank>=count)throw Error('Выберите допустимый адрес и банк.');const selected=a<0xc000?bank:count-1;return {bank:selected,offset:selected*0x4000+(a&0x3fff),fixed:a>=0xc000};}
+function tile(bytes){if(!bytes||bytes.length!==16||!Array.from(bytes).every(n=>Number.isInteger(n)&&n>=0&&n<=255))throw Error('Тайл должен содержать 16 байтов.');return Array.from({length:64},(_,i)=>{const y=i>>3,bit=7-(i&7);return ((bytes[y]>>bit)&1)|(((bytes[y+8]>>bit)&1)<<1);});}
+function frame(clocks,odd,render){if(!Number.isSafeInteger(clocks)||clocks<0)throw Error('Неверное число тактов.');const dots=341*262-(odd&&render?1:0);return {dots,wholeCPU:Math.floor(dots/3),remainingDots:dots%3,elapsedDots:clocks*3};}
+return {hex,parseHex,adc,address,uxrom,tile,frame};
+});

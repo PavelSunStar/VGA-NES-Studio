@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import E from '../src/platformer-core.js';import D from '../src/structure-demo.js';
+import {mountPipeline} from '../src/native-pipeline-ui.mjs';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8'),ctx={fillRect(){},drawImage(){},strokeRect(){}};
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}getContext(){return ctx;}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(np[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({W:'16',H:'12',SX:'1',SY:'9',GX:'14',GY:'9',Mapping:'0=0,1=1,2=2,3=3',Solid:'1',Name:'Recovered',Format:'rle-cv0'}))els['np'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let p=S.project(),exports=[],built=-1;
+const ui=mountPipeline({S,E,A,Demo:D,getProject:()=>p,loadDemo:d=>{p=d.p;ui.invalidate();ui.show();},download:(n,d)=>exports.push([n,d]),status:()=>{},onBuild:i=>built=i});
+ui.show();assert.equal(els.npBuild.disabled,true);await els.npDemo.onclick();assert.match(els.npCount.textContent,/4 \/ 32/);assert.match(els.npStatus.textContent,/Четыре ядра/);assert.equal(els.npRows.children.length,2);assert.match(els.npMapInfo.textContent,/16 × 12/);
+assert.equal(els.npRows.children[0].children[4].children[0].value,'coin');els.npBuild.onclick();assert.equal(built,1);assert.deepEqual(p.levels[1].map,D.map(0));assert.equal(E.level(p,1).objects.length,2);
+ui.show();els.npMap.value='2';els.npObjects.value='3';els.npLoadObjects.onclick();assert.equal(els.npRows.children.length,3);assert.equal(els.npRows.children[0].children[4].children[0].value,'ignore');
+const row=els.npRows.children[0];row.children[4].children[0].value='enemy';row.children[4].children[0].onchange();row.children[5].children[0].value='2';row.children[5].children[0].onchange();els.npName.value='Recovered 2';els.npPreview.onclick();assert.match(els.npMapInfo.textContent,/1 объектов/);
+els.npAddRow.onclick();assert.equal(els.npRows.children.length,4);els.npRows.children[3].children[11].children[0].onclick();assert.equal(els.npRows.children.length,3);
+els.npBuild.onclick();assert.equal(built,2);assert.equal(E.level(p,2).objects.length,1);assert.equal(E.level(p,2).objects[0].type,'enemy');
+ui.show();els.npKernel.value='0';els.npKernel.onchange();els.npDuplicate.onclick();assert.equal(p.nativeKernels.length,5);assert.equal(p.nativeKernels[4].origin,null);assert.match(els.npOrigin.textContent,/Авторское/);els.npInput.value='00';els.npApply.onclick();assert.match(els.npStatus.textContent,/неверный размер/);assert.equal(p.nativeKernels[4].input.length,61);
+els.npDelete.onclick();assert.equal(p.nativeKernels.length,4);assert.equal(p.levels.length,3);
+els.npLevel.value='1';els.npFormat.value='rle-vc';els.npEncode.onclick();assert.equal(p.nativeKernels[4].ir.kind,'rle-vc');assert.equal(p.nativeKernels[4].origin,null);assert.equal(els.npSolid.value,'');
+const entry=p.nativeKernels[4];els.npJSON.value=JSON.stringify({schema:'nes-vga-native-edit-v1',ir:{...entry.ir,name:'nes_imported'},input:entry.input,verified:true});els.npImport.onclick();assert.equal(p.nativeKernels.length,6);assert.equal(p.nativeKernels[5].origin,null);els.npHeader.onclick();assert.equal(exports.at(-1)[0],'native_kernels.h');assert.match(exports.at(-1)[1],/namespace kernel_5/);
+const persisted=S.load(S.serialize(p));p=persisted.p;ui.invalidate();ui.show();assert.match(els.npCount.textContent,/6 \/ 32/);
+console.log('Pipeline UI: capture, editor, provenance, map preview, object mapping/add/delete, scene assembly, encode/import, validation, export and persistence.');

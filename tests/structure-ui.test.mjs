@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountStructure} from '../src/structure-ui.mjs';import {makeStructure} from '../src/structure-core.mjs';
+import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/structure-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+const ctx={createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){}};
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;if(this.tag==='select')this.value=x[0]?.value??'';}getContext(){return ctx;}getBoundingClientRect(){return {left:0,top:0,width:256,height:192};}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(gs[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({Source:'original',RamStart:'0300',RamEnd:'04FF',Dest:'0300',W:'16',H:'12',MapOffset:'001100',Format:'rle-cv0',ObjOffset:'001300',ObjDest:'0400',ObjWidth:'3',ObjCount:'0',XIndex:'0',YIndex:'1',TypeIndex:'2',Mapping:'0=0,1=1,2=2,3=3',Solid:'1',Name:'Decoded level'}))els['gs'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let {p,bytes}=makeStructure({S,A,Demo}).demo(),exports=[],imported=-1;
+const ui=mountStructure({S,A,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:()=>{},onImport:i=>{imported=i;}});
+ui.show();assert.equal(els.gsRun.disabled,false);await els.gsRun.onclick();assert.match(els.gsSummary.textContent,/177 чтений операндов.*2 гипотез таблиц.*399 записей/);assert.equal(els.gsPointerRows.children.length,4);assert.equal(els.gsRegionRows.children.length,7);
+els.gsSearch.onclick();assert.ok(els.gsHypRows.children.length>4);els.gsUseHypothesis.onclick();assert.match(els.gsVerifyInfo.textContent,/Совпадение: 192\/192/);
+els.gsOffsets.value=String(0x1100);els.gsToMap.onclick();assert.equal(els.gsMapOffset.value,'001100');els.gsFormat.value='rle-cv0';els.gsDecode.onclick();els.gsVerify.onclick();assert.match(els.gsMapInfo.textContent,/61 байт → 192 ID/);
+els.gsMapCanvas.onclick({clientX:8,clientY:8});assert.match(els.gsCell.textContent,/исходный ID 2/);
+els.gsOffsets.value=String(0x1300);els.gsToObjects.onclick();els.gsDecodeObj.onclick();assert.equal(els.gsObjRows.children.length,2);els.gsObjVerify.onclick();assert.match(els.gsObjVerifyInfo.textContent,/6\/6 B/);
+els.gsHeader.onclick();assert.equal(exports[0][0],'recovered_structures.h');assert.match(exports[0][1],/recovered_object_records/);
+els.gsExport.onclick();const r=JSON.parse(exports[1][1]);assert.equal(r.decodedMap.tiles.length,192);assert.equal(r.verification.exact,1);assert.equal(r.decodedObjects.records.length,2);assert.equal(r.objectVerification.exact,1);
+els.gsImport.onclick();assert.equal(imported,1);assert.deepEqual(p.levels[1].map,Demo.map(0));assert.deepEqual(p.levels[1].col,Demo.map(0).map(v=>+(v===1)));
+ui.hide();assert.equal(els.gsResults.hidden,false);ui.invalidate();assert.equal(els.gsResults.hidden,true);
+ui.show();els.gsScript.value='bad';await els.gsRun.onclick();assert.match(els.gsStatus.textContent,/Строка/);
+els.gsScript.value='180 NONE';const pending=els.gsRun.onclick();ui.hide();await pending;assert.equal(els.gsResults.hidden,true);
+console.log('Structure UI: capture, observed pointer targets, hypothesis ranking, RAM verification, map and object decoding, header/JSON, level import, invalidation and cancellation.');

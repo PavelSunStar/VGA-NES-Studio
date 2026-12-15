@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NES → VGA Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#10151c;--panel:#19222b;--line:#344353;--muted:#9bb0c0;--accent:#80e4c2;--ink:#e6f0f4}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}header{display:flex;justify-content:space-between;align-items:center;padding:17px 26px;border-bottom:1px solid var(--line);gap:14px;flex-wrap:wrap}h1{font-size:21px;margin:0;letter-spacing:-.5px}h2{margin:0 0 13px;font-size:15px}small,.muted{color:var(--muted)}button,input,select{font:inherit;color:var(--ink);background:#253442;border:1px solid #435665;border-radius:6px;padding:8px 10px}button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#14251e;font-weight:700;border-color:var(--accent)}button.active{outline:2px solid var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}label{display:flex;align-items:center;gap:7px}main{max-width:1470px;margin:auto;padding:20px;display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}.layout{display:grid;grid-template-columns:240px minmax(300px,1fr) 290px;gap:12px}.stack{display:grid;gap:12px;align-content:start}.tile-list{display:flex;gap:8px;flex-wrap:wrap;max-height:340px;overflow:auto}.tile-btn{display:grid;gap:4px;padding:5px;justify-items:center;min-width:65px}.tile-btn canvas{width:48px;height:48px}.tile-btn.selected{border-color:var(--accent);background:#2a5049}.canvas-wrap{overflow:auto;background:#0b1116;border-radius:6px;max-height:550px;padding:8px}canvas{image-rendering:pixelated;display:block}#pixel{width:100%;max-width:256px;touch-action:none;cursor:crosshair}#map{touch-action:none;cursor:crosshair}.palette{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;max-height:140px;overflow:auto;padding:3px}.swatch{width:29px;height:29px;padding:0;position:relative}.swatch.active{outline:2px solid white}.swatch.zero{background:repeating-conic-gradient(#485563 0% 25%,#202b35 0% 50%) 50%/12px 12px}.stats{display:grid;grid-template-columns:repeat(5,minmax(90px,1fr));gap:8px;margin-top:10px}.stat{padding:9px;background:#111a22;border:1px solid #2e414d;border-radius:6px}.stat b{display:block;margin-top:3px;font-size:15px}.tag{color:var(--accent);font:12px ui-monospace,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10171e;padding:12px;border-radius:6px;max-height:220px;overflow:auto;font-size:12px}p{line-height:1.5;margin:7px 0}input[type=number]{width:65px}input[type=color]{width:45px;padding:3px}#message{min-height:20px;color:var(--accent)}.warn{color:#ffcb91}footer{color:var(--muted);font-size:12px;text-align:center;padding:10px}.toolrow{margin-bottom:10px}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:1000px){.layout{grid-template-columns:180px 1fr}.right{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(3,1fr)}}@media(max-width:650px){.layout,.right,.split{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}main{padding:10px}header{padding:14px}}
+</style></head>
+<body>
+<header><div><h1>NES → VGA Lab <span class="tag">v0.1</span></h1><small>ESP32-S3 · Indexed8 · Sprite / TileMap</small></div><div class="flex"><button id="save">Сохранить проект</button><button id="open">Открыть проект</button><input id="projectFile" type="file" accept=".json" hidden><button class="primary" id="zip">Экспорт Arduino ZIP</button></div></header>
+<main>
+<section class="panel"><div class="flex spread"><h2>Анализ ROM</h2><label><button id="romOpen">Выбрать .nes</button><input id="romFile" type="file" accept=".nes" hidden></label></div><small>Локальная проверка заголовка и границ PRG/CHR — без исполнения ROM и извлечения игровых ресурсов.</small><div id="romStats" class="stats"><div class="stat">Файл<b>Не выбран</b></div></div><p id="romMsg" class="muted"></p></section>
+<div class="layout">
+<aside class="panel stack"><h2>Ресурсы проекта</h2><div class="flex"><button id="tabTiles" class="active">Тайлы 16×16</button><button id="tabSprites">Спрайты</button></div><div class="tile-list" id="assets"></div><div class="flex"><button id="addAsset">+ Новый</button><button id="dupAsset">Копировать</button></div><div class="muted" id="assetCount"></div><small>Оригинальный тестовый набор. Рисуйте собственную графику; ID сохраняются при добавлении.</small></aside>
+<section class="panel"><div class="flex spread"><h2>Карта уровня</h2><label>Уровень <select id="level"></select></label></div><div class="flex toolrow"><button id="addLevel">+ Уровень</button><button id="dupLevel">Копировать</button><button id="renameLevel">Имя</button></div><div class="flex toolrow"><label>Ширина <input id="mapW" type="number" min="1" max="128"></label><label>Высота <input id="mapH" type="number" min="1" max="128"></label><button id="resize">Размер</button><label>Слой <select id="layer"><option value="tiles">Тайлы</option><option value="collision">Коллизии</option></select></label><label>Масштаб <select id="zoom"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select></label><button id="erase">Ластик: выкл</button></div><div class="canvas-wrap"><canvas id="map"></canvas></div><p class="muted" id="mapInfo"></p><small>Коллизия: красная разметка означает твёрдую клетку. Это метаданные для будущей игровой логики, демонстрационный скетч их не исполняет.</small></section>
+<aside class="right stack"><section class="panel"><h2 id="pixelTitle">Пиксельный редактор</h2><canvas id="pixel"></canvas><div id="palette" class="palette"></div><div class="flex"><label>Индекс <input type="number" id="colorIndex" min="0" max="255" value="4"></label><label>Цвет <input type="color" id="colorPicker"></label><button id="fill">Залить</button><button id="undo">Отменить</button></div><p class="muted" id="colorInfo"></p></section><section class="panel"><h2>Экспорт .h</h2><div class="flex"><button id="exportTiles">tiles.h</button><button id="exportSprites">sprites.h</button><button id="exportPalette">palette.h</button><button id="exportMaps">levels.h</button></div><pre id="packInfo"></pre><small>Сборки коллекций: 8-бит, N−1, смещения LE32, размеры LE16, пиксели. Нулевая палитра — ключ прозрачности спрайтов.</small></section></aside>
+</div>
+<div class="panel"><h2>Проверка совместимости</h2><p id="validation" class="tag"></p><div id="message" role="status"></div><small>ZIP содержит нативное демо VGA_esp32s3 с картами, спрайтами и переключением уровней. Не содержит эмулятора, логики ROM, музыки и драйвера управления. Проверка на ESP32-S3 нужна отдельно. JSON — формат этого прототипа, не .vgaproject.</small></div>
+</main><footer>Работает без сервера и внешних библиотек.</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), MAX_IMAGES=256, MAX_LEVELS=32;
+const pal0=['#10151c','#182b3a','#305471','#479d91','#92e0c5','#e3f3d4','#edb65a','#b76275','#583e78','#7b94aa','#eaf3ff','#4b6276','#e76553','#6fd1f3','#86654c','#254334'];
+function asset(w,h,pixel){return {w,h,p:Array.from({length:w*h},(_,i)=>pixel(i%w,Math.floor(i/w)))}}
+function newDemo(){
+ const tiles=[
+ asset(16,16,(x,y)=>((x+y)%11===0?2:1)),
+ asset(16,16,(x,y)=>y<2?4:y<4?3:((x%8===0||y%8===0)?2:15)),
+ asset(16,16,(x,y)=>x===7||y===7||x===8||y===8?3:2),
+ asset(16,16,(x,y)=>Math.abs(x-7.5)+Math.abs(y-7.5)<7?(y<8?6:7):1),
+ asset(16,16,(x,y)=>((x+y)%6<2?12:8))
+ ];
+ const sprites=[asset(16,16,(x,y)=>{if(x<3||x>12||y<2||y>14)return 0;if(y<6)return x===7||x===8?13:9;if(y===7||y===8)return x>4&&x<11?13:8;if(y>12&&x>6&&x<9)return 0;return x<5||x>10?2:4;}),asset(8,8,(x,y)=>Math.abs(x-3.5)+Math.abs(y-3.5)<4?(y<4?6:7):0)];
+ const w=20,h=15, map=Array(w*h).fill(0), col=Array(w*h).fill(0);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x;if(y>=13||((y===8||y===10)&&x>3&&x<10)){map[i]=1;col[i]=1;}else if(y===12&&x%4===1)map[i]=3;else if((x*3+y*7)%23===0)map[i]=2;}
+ return {schema:'NES-VGA-Lab',version:1,palette:[...pal0,...Array(240).fill('#000000')],tiles,sprites,levels:[{name:'Станция 01',w,h,map,col}]};
+}
+let project=newDemo(),kind='tiles',selected={tiles:0,sprites:0},color=4,levelIndex=0,erase=false,undo=[];
+function level(){return project.levels[levelIndex]} function current(){return project[kind][selected[kind]]}
+function msg(x,bad=false){$('message').textContent=x;$('message').className=bad?'warn':''}
+function checkpoint(){undo.push(JSON.stringify(project));if(undo.length>20)undo.shift()}
+function undoEdit(){if(!undo.length)return;project=JSON.parse(undo.pop());levelIndex=Math.min(levelIndex,project.levels.length-1);for(const k of ['tiles','sprites'])selected[k]=Math.min(selected[k],project[k].length-1);renderAll()}
+const le16=(b,i)=>b[i]|b[i+1]<<8,le32=(b,i)=>(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24)>>>0;
+function pack(images){if(images.length<1||images.length>256)throw Error('Число изображений 1–256');let off=0,bytes=2+4*images.length+images.reduce((a,i)=>a+4+i.p.length,0),b=new Uint8Array(bytes),v=new DataView(b.buffer),base=2+4*images.length;b[0]=8;b[1]=images.length-1;images.forEach((im,n)=>{v.setUint32(2+n*4,off,true);v.setUint16(base+off,im.w,true);v.setUint16(base+off+2,im.h,true);b.set(im.p,base+off+4);off+=4+im.p.length});return b}
+function unpack(b){if(b.length<6||b[0]!==8)throw Error('Только Indexed8');let n=b[1]+1,base=2+4*n,out=[];if(base>b.length)throw Error('Таблица смещений');for(let i=0;i<n;i++){let p=base+le32(b,2+i*4);if(p+4>b.length)throw Error('Смещение');let w=le16(b,p),h=le16(b,p+2);if(!w||!h||p+4+w*h>b.length)throw Error('Размер');out.push({w,h,p:Array.from(b.slice(p+4,p+4+w*h))})}return out}
+function rgb565(s){let v=parseInt(s.slice(1),16);return ((v>>19&31)<<11)|((v>>10&63)<<5)|(v>>3&31)}
+function rows(a,hex=2){return Array.from({length:Math.ceil(a.length/16)},(_,i)=>'    '+Array.from(a.slice(i*16,i*16+16),v=>'0x'+v.toString(16).toUpperCase().padStart(hex,'0')).join(', ')+',').join('\n')}
+function header(name,b,word=false){return '#pragma once\n#include <Arduino.h>\n\nstatic const '+(word?'uint16_t':'uint8_t')+' '+name+'[] PROGMEM = {\n'+rows(b,word?4:2)+'\n};\n'}
+function headers(){let levels='#pragma once\n#include <Arduino.h>\n\nstruct LevelData { const uint8_t* map; const uint8_t* collision; uint16_t w, h; };\n';project.levels.forEach((l,i)=>{levels+='static const uint8_t level_'+i+'_map[] PROGMEM = {\n'+rows(l.map)+'\n};\n';levels+='static const uint8_t level_'+i+'_collision[] PROGMEM = {\n'+rows(l.col)+'\n};\n'});levels+='\nstatic const LevelData levels[] = {\n'+project.levels.map((l,i)=>'    {level_'+i+'_map, level_'+i+'_collision, '+l.w+', '+l.h+'},').join('\n')+'\n};\nstatic constexpr unsigned LEVEL_COUNT = '+project.levels.length+';\n';return {'tiles.h':header('game_tiles',pack(project.tiles)),'sprites.h':header('game_sprites',pack(project.sprites)),'palette.h':header('game_palette',project.palette.map(rgb565),true),'levels.h':levels}}
+function drawAsset(canvas,im,grid=false){canvas.width=im.w;canvas.height=im.h;let c=canvas.getContext('2d');for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){let i=im.p[y*im.w+x];c.fillStyle=(kind==='sprites'&&i===0)?((x+y)%2?'#435260':'#26323e'):project.palette[i];c.fillRect(x,y,1,1)}}
+function showAssets(){let n=$('assets');n.replaceChildren();project[kind].forEach((a,i)=>{let b=document.createElement('button');b.className='tile-btn'+(i===selected[kind]?' selected':'');let c=document.createElement('canvas');drawAsset(c,a);b.append(c,document.createTextNode('#'+i));b.onclick=()=>{selected[kind]=i;showAssets();drawPixel();drawMap()};n.append(b)});$('assetCount').textContent=project[kind].length+' / 256 изображений';$('tabTiles').classList.toggle('active',kind==='tiles');$('tabSprites').classList.toggle('active',kind==='sprites')}
+function drawPixel(){let a=current();$('colorIndex').value=color;drawAsset($('pixel'),a);$('pixelTitle').textContent=(kind==='tiles'?'Тайл ':'Спрайт ')+'#'+selected[kind]+' · '+a.w+'×'+a.h;$('colorPicker').value=project.palette[color];$('colorInfo').textContent='Индекс '+color+' · RGB565 0x'+rgb565(project.palette[color]).toString(16).padStart(4,'0');$('fill').disabled=false}
+function drawPalette(){let p=$('palette');p.replaceChildren();let used=Math.max(15,color);for(let a of [...project.tiles,...project.sprites])for(let v of a.p)used=Math.max(used,v);for(let i=0;i<=Math.min(255,Math.max(15,used));i++){let b=document.createElement('button');b.className='swatch'+(i===color?' active':'')+(i===0?' zero':'');if(i!==0)b.style.background=project.palette[i];b.title='Индекс '+i;b.setAttribute('aria-label','Цвет '+i);b.onclick=()=>{color=i;drawPalette();drawPixel()};p.append(b)}}
+function drawMap(){let l=level(),c=$('map'),z=Number($('zoom').value),s=16*z;c.width=l.w*s;c.height=l.h*s;let ctx=c.getContext('2d');let imgs=project.tiles.map(a=>{let el=document.createElement('canvas');el.width=16;el.height=16;let cc=el.getContext('2d'),img=cc.createImageData(16,16);a.p.forEach((v,i)=>{let h=parseInt(project.palette[v].slice(1),16);img.data.set([h>>16&255,h>>8&255,h&255,255],i*4)});cc.putImageData(img,0,0);return el});ctx.imageSmoothingEnabled=false;for(let y=0;y<l.h;y++)for(let x=0;x<l.w;x++){let i=y*l.w+x;ctx.drawImage(imgs[l.map[i]],x*s,y*s,s,s);if($('layer').value==='collision'&&l.col[i]){ctx.fillStyle='#ff494977';ctx.fillRect(x*s,y*s,s,s)}ctx.strokeStyle='#9bb0c025';ctx.strokeRect(x*s+.5,y*s+.5,s-1,s-1)}$('mapInfo').textContent=l.w+' × '+l.h+' клеток · '+l.w*16+' × '+l.h*16+' px · '+(l.map.length+l.col.length)+' байт карты и коллизий'}
+function showLevels(){let l=level();$('level').replaceChildren(...project.levels.map((x,i)=>new Option(x.name,i)));$('level').value=levelIndex;$('mapW').value=l.w;$('mapH').value=l.h}
+function validateProject(p){let integer=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;if(!p||p.schema!=='NES-VGA-Lab'||p.version!==1||!Array.isArray(p.palette)||p.palette.length!==256||p.palette.some(s=>typeof s!=='string'||!/^#[0-9a-f]{6}$/i.test(s)))throw Error('Некорректная палитра или версия');for(let k of ['tiles','sprites']){if(!Array.isArray(p[k])||!integer(p[k].length,1,256))throw Error('Некорректная коллекция');for(let a of p[k]){if(!integer(a.w,1,64)||!integer(a.h,1,64)||(k==='tiles'&&(a.w!==16||a.h!==16))||!Array.isArray(a.p)||a.p.length!==a.w*a.h||a.p.some(v=>!integer(v,0,255)))throw Error('Некорректное изображение')}}if(!Array.isArray(p.levels)||!integer(p.levels.length,1,MAX_LEVELS))throw Error('Нет уровней');for(let l of p.levels){if(typeof l.name!=='string'||l.name.length>80||!integer(l.w,1,128)||!integer(l.h,1,128)||!Array.isArray(l.map)||!Array.isArray(l.col)||l.map.length!==l.w*l.h||l.col.length!==l.map.length||l.map.some(i=>!integer(i,0,p.tiles.length-1))||l.col.some(i=>!integer(i,0,1)))throw Error('Некорректная карта')}return p}
+function stats(){try{validateProject(project);for(let k of ['tiles','sprites'])if(JSON.stringify(unpack(pack(project[k])))!==JSON.stringify(project[k].map(({w,h,p})=>({w,h,p}))))throw Error('Round-trip failed');$('validation').textContent='PASS: упаковка → распаковка · индексы ссылок · 16×16 TileMap';$('packInfo').textContent='tiles.h: '+pack(project.tiles).length+' B\nsprites.h: '+pack(project.sprites).length+' B\npalette.h: 512 B\nlevels: '+project.levels.length+'\nVGA: 320×240, Indexed8';}catch(e){$('validation').textContent='FAIL: '+e.message}}
+function renderAll(){showAssets();showLevels();drawPalette();drawPixel();drawMap();stats()}
+function stroke(el,fn){let active=false;function point(e){let r=el.getBoundingClientRect();fn((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)}el.addEventListener('pointerdown',e=>{e.preventDefault();checkpoint();active=true;el.setPointerCapture(e.pointerId);point(e)});el.addEventListener('pointermove',e=>{if(active)point(e)});el.addEventListener('pointerup',()=>{active=false;showAssets();drawMap();stats()});el.addEventListener('pointercancel',()=>{active=false;renderAll()})}
+stroke($('pixel'),(x,y)=>{let a=current(),px=Math.floor(x*a.w),py=Math.floor(y*a.h);if(px>=0&&py>=0&&px<a.w&&py<a.h){a.p[py*a.w+px]=color;drawPixel()}});
+stroke($('map'),(x,y)=>{let l=level(),px=Math.floor(x*l.w),py=Math.floor(y*l.h);if(px>=0&&py>=0&&px<l.w&&py<l.h){let i=py*l.w+px;if($('layer').value==='collision')l.col[i]=erase?0:1;else l.map[i]=erase?0:selected.tiles;drawMap()}});
+$('tabTiles').onclick=()=>{kind='tiles';renderAll()};$('tabSprites').onclick=()=>{kind='sprites';renderAll()};
+$('addAsset').onclick=()=>{if(project[kind].length>=256)return msg('Лимит 256 изображений',true);checkpoint();project[kind].push(asset(16,16,()=>kind==='tiles'?1:0));selected[kind]=project[kind].length-1;renderAll()};
+$('dupAsset').onclick=()=>{if(project[kind].length>=256)return msg('Лимит 256 изображений',true);checkpoint();project[kind].push(JSON.parse(JSON.stringify(current())));selected[kind]=project[kind].length-1;renderAll()};
+$('colorIndex').onchange=e=>{let n=Number(e.target.value);if(Number.isInteger(n)&&n>=0&&n<=255){color=n;drawPalette();drawPixel()}else e.target.value=color};
+$('colorPicker').oninput=e=>{project.palette[color]=e.target.value;drawPalette();drawPixel();drawMap();showAssets()};$('colorPicker').onpointerdown=checkpoint;
+$('fill').onclick=()=>{checkpoint();current().p.fill(color);renderAll()};$('undo').onclick=undoEdit;
+$('level').onchange=e=>{levelIndex=+e.target.value;showLevels();drawMap()};$('zoom').onchange=drawMap;$('layer').onchange=drawMap;
+$('erase').onclick=()=>{erase=!erase;$('erase').textContent='Ластик: '+(erase?'вкл':'выкл');$('erase').classList.toggle('active',erase)};
+$('resize').onclick=()=>{let w=+$('mapW').value,h=+$('mapH').value,l=level();if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>128||h>128)return msg('Размер: 1–128 клеток',true);checkpoint();let map=Array(w*h).fill(0),col=Array(w*h).fill(0);for(let y=0;y<Math.min(l.h,h);y++)for(let x=0;x<Math.min(l.w,w);x++){map[y*w+x]=l.map[y*l.w+x];col[y*w+x]=l.col[y*l.w+x]}Object.assign(l,{w,h,map,col});renderAll()};
+$('addLevel').onclick=()=>{if(project.levels.length>=MAX_LEVELS)return msg('Лимит 32 уровней',true);checkpoint();let {w,h}=level();project.levels.push({name:'Уровень '+(project.levels.length+1),w,h,map:Array(w*h).fill(0),col:Array(w*h).fill(0)});levelIndex=project.levels.length-1;renderAll()};
+$('dupLevel').onclick=()=>{if(project.levels.length>=MAX_LEVELS)return msg('Лимит 32 уровней',true);checkpoint();let l=JSON.parse(JSON.stringify(level()));l.name=(l.name+' копия').slice(0,80);project.levels.push(l);levelIndex=project.levels.length-1;renderAll()};
+$('renameLevel').onclick=()=>{let name=prompt('Название уровня',level().name);if(name&&name.trim()){checkpoint();level().name=name.trim().slice(0,80);showLevels()}};
+function download(name,data,type='text/plain'){let url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$('save').onclick=()=>download('nes_vga_project.json',JSON.stringify(project,null,2),'application/json');
+$('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{if(f.size>60*1024*1024)throw Error('Файл слишком большой');project=validateProject(JSON.parse(await f.text()));undo=[];levelIndex=0;selected={tiles:0,sprites:0};renderAll();msg('Проект открыт')}catch(err){msg(err.message,true)}finally{e.target.value=''}};
+function parseRom(b){if(b.length<16||b[0]!==78||b[1]!==69||b[2]!==83||b[3]!==26)throw Error('Не iNES/NES 2.0');let nes2=(b[7]&12)===8,mapper=(b[6]>>4)|(b[7]&240)|(nes2?(b[8]&15)<<8:0),trainer=(b[6]&4)?512:0;let size=(low,high,unit)=>high===15?2**(low>>2)*((low&3)*2+1):((high<<8)|low)*unit;let prg=size(b[4],nes2?b[9]&15:0,16384),chr=size(b[5],nes2?b[9]>>4:0,8192),offset=16+trainer;if(!Number.isSafeInteger(prg+chr)||offset+prg+chr>b.length)throw Error('ROM обрезан или содержит некорректные размеры');return {format:nes2?'NES 2.0':'iNES',mapper,prg,chr,offset,chrOffset:offset+prg,trainer,mirror:b[6]&8?'4-screen':b[6]&1?'Вертикальное':'Горизонтальное',extra:b.length-offset-prg-chr}}
+$('romOpen').onclick=()=>$('romFile').click();$('romFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;let stats=$('romStats');try{if(f.size>64*1024*1024)throw Error('Максимум 64 МиБ');let m=parseRom(new Uint8Array(await f.arrayBuffer()));let pairs=[['Формат',m.format],['Mapper',m.mapper],['PRG',m.prg+' B'],['CHR',m.chr+' B'],['Графические блоки 16 B',Math.floor(m.chr/16)],['Mirroring',m.mirror],['CHR offset','0x'+m.chrOffset.toString(16)],['Trainer',m.trainer+' B'],['Размер',f.size+' B']];stats.replaceChildren(...pairs.map(([k,v])=>{let el=document.createElement('div');el.className='stat';el.textContent=k;let b=document.createElement('b');b.textContent=v;el.append(b);return el}));$('romMsg').textContent=f.name+' · структура '+(m.extra?'с '+m.extra+' дополнительными байтами':'валидна')+'. Содержимое не импортируется.'}catch(err){stats.replaceChildren();$('romMsg').textContent=err.message}finally{e.target.value=''}};
+for(let [id,file] of [['exportTiles','tiles.h'],['exportSprites','sprites.h'],['exportPalette','palette.h'],['exportMaps','levels.h']])$(id).onclick=()=>download(file,headers()[file]);
+function sketch(){return `#include <Arduino.h>
+#include <cstring>
+#include <VGA_esp32.h>
+#include <Sprite.h>
+#include <TileMap.h>
+#include "tiles.h"
+#include "sprites.h"
+#include "palette.h"
+#include "levels.h"
+
+VGA_esp32 vga;
+Sprite tileImages(vga), figures(vga);
+TileMap tileMap(vga, tileImages);
+static uint8_t activeMap[${Math.max(...project.levels.map(l=>l.w*l.h))}];
+static unsigned levelID = 0;
+static uint32_t changedAt = 0;
+static bool loadLevel(unsigned id) {
+    const auto& level = levels[id];
+    memcpy(activeMap, level.map, size_t(level.w) * level.h);
+    if (!tileMap.begin(activeMap, level.w, level.h)) return false;
+    tileMap.setWrap(false, false);
+    tileMap.setCamera(0, 0);
+    return true;
+}
+static void fail() {
+    Serial.println("VGA asset demo initialization failed");
+    while (true) delay(1000);
+}
+void setup() {
+    Serial.begin(115200);
+    if (!vga.init(Mode320x240, ColorDepth::BPP_8, true, true)) fail();
+    for (int i=0; i<256; ++i) vga.setPalette(i, game_palette[i]);
+    if (!tileImages.loadSprites(game_tiles)) fail();
+    if (!figures.loadSprites(game_sprites)) fail();
+    figures.prepareMask(0);
+    if (!loadLevel(0)) fail();
+    changedAt = millis();
+}
+void loop() {
+    const uint32_t now = millis();
+    if (LEVEL_COUNT > 1 && now - changedAt >= 6000) {
+        levelID = (levelID + 1) % LEVEL_COUNT;
+        if (!loadLevel(levelID)) fail();
+        changedAt = now;
+    }
+    vga.cls(1);
+    tileMap.draw();
+    int x = (now / 20) % 288;
+    figures.putSprite(x, 96, 0, 0);
+    vga.swap();
+}
+`}
+function crc32(b){let c=0xffffffff;for(let a of b){c^=a;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0}
+function zipStore(files){let enc=new TextEncoder(),chunks=[],central=[],offset=0,centralSize=0;const make=n=>new Uint8Array(n),w16=(b,i,v)=>new DataView(b.buffer).setUint16(i,v,true),w32=(b,i,v)=>new DataView(b.buffer).setUint32(i,v,true);
+for(let [name,value] of Object.entries(files)){let n=enc.encode(name),b=typeof value==='string'?enc.encode(value):value,crc=crc32(b),head=make(30+n.length);w32(head,0,0x04034b50);w16(head,4,20);w16(head,6,0x800);w16(head,12,33);w32(head,14,crc);w32(head,18,b.length);w32(head,22,b.length);w16(head,26,n.length);head.set(n,30);chunks.push(head,b);let c=make(46+n.length);w32(c,0,0x02014b50);w16(c,4,20);w16(c,6,20);w16(c,8,0x800);w16(c,14,33);w32(c,16,crc);w32(c,20,b.length);w32(c,24,b.length);w16(c,28,n.length);w32(c,42,offset);c.set(n,46);central.push(c);centralSize+=c.length;offset+=head.length+b.length}
+let end=make(22);w32(end,0,0x06054b50);w16(end,8,central.length);w16(end,10,central.length);w32(end,12,centralSize);w32(end,16,offset);let out=make(offset+centralSize+22),pos=0;for(let c of [...chunks,...central,end]){out.set(c,pos);pos+=c.length}return out}
+function buildZip(){validateProject(project);let files={};for(let [name,c] of Object.entries(headers()))files['NES_VGA_Demo/'+name]=c;files['NES_VGA_Demo/NES_VGA_Demo.ino']=sketch();files['nes_vga_project.json']=JSON.stringify(project,null,2);files['README.txt']='NES → VGA Lab: оригинальный демонстрационный набор.\nУстановите Arduino ESP32 board package и VGA_esp32s3: https://github.com/PavelSunStar/VGA_esp32s3\nВыберите фактическую плату ESP32-S3, включите PSRAM при наличии. Откройте NES_VGA_Demo.ino.\nПроверка на плате не выполнена. Демо рисует карты и движущийся спрайт; не исполняет ROM или коллизии. Project JSON храните для редактирования.\n';return zipStore(files)}
+$('zip').onclick=()=>{try{download('NES_VGA_Demo.zip',buildZip(),'application/zip');msg('ZIP создан: .ino, четыре .h, JSON проекта и инструкция.')}catch(e){msg(e.message,true)}};
+renderAll();
+</script>
+</body></html>

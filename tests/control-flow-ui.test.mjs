@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {mountControl} from '../src/control-flow-ui.mjs';import {makeFlow} from '../src/data-flow.mjs';import S from '../src/studio-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/control-demo.js';import DF from '../src/data-flow-demo.js';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+class El{constructor(tag){this.tag=tag;this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}}
+const els=Object.fromEntries([...html.matchAll(/<([a-z0-9]+)[^>]*\bid="(cf[^"]+)"[^>]*>/g)].map(m=>[m[2],new El(m[1])]));
+for(const [k,v] of Object.entries({Source:'original',Mode:'ALL',Address:'',Offset:'001000'}))els['cf'+k].value=v;
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
+let {p,bytes}=makeFlow({S,A,Demo}).demo(),exports=[];
+const ui=mountControl({S,A,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;ui.invalidate();ui.show();},download:(n,d)=>exports.push([n,d]),status:()=>{}});
+ui.show();els.cfDemo.onclick();await els.cfRun.onclick();assert.match(els.cfSummary.textContent,/36 адресных событий · 7 рёбер · 2 кандидатов циклов · 2 подтверждённых копирований/);
+assert.equal(els.cfAddrRows.children.length,25);assert.equal(els.cfLoopRows.children.length,2);assert.equal(els.cfBranchRows.children.length,12);assert.match(els.cfSelected.textContent,/LDA izy · Чтение \$D1FC/);assert.match(els.cfPointer.textContent,/\$00FF→\$FC, \$0000→\$D1/);assert.match(els.cfRoots.textContent,/Данные PRG \$001000 = \$FC.*Данные PRG \$001001 = \$D1/);
+assert.match(els.cfCopyInfo.textContent,/8\/8 B.*\$0011FC → RAM \$0300/);assert.match(els.cfCpp.textContent,/recovered_copy_count = 8/);els.cfHeader.onclick();assert.equal(exports[0][0],'recovered_copy.h');assert.match(exports[0][1],/for \(size_t i/);
+els.cfCopies.value='1';els.cfCopies.onchange();assert.match(els.cfCopyInfo.textContent,/4\/4 B.*\$001210 → RAM \$0310/);assert.match(els.cfCpp.textContent,/recovered_copy_count = 4/);
+els.cfFind.onclick();assert.match(els.cfQueryInfo.textContent,/9 адресов · 0 условий/);assert.equal(els.cfAddrRows.children.length,9);els.cfMode.value='izx';els.cfMode.onchange();assert.equal(els.cfAddrRows.children.length,1);els.cfAddrRows.children[0].children[0].children[0].onclick();assert.match(els.cfSelected.textContent,/LDA izx/);
+els.cfSliceExport.onclick();const sl=JSON.parse(exports[1][1]);assert.equal(sl.selected.event.mode,'izx');assert.ok(sl.chain.roots.some(n=>n.offset===0x1000));els.cfClear.onclick();assert.equal(els.cfBranchRows.children.length,12);els.cfBranchRows.children[0].children[0].children[0].onclick();assert.match(els.cfSelected.textContent,/BNE · Z=0 · переход/);
+els.cfMode.value='ind';els.cfMode.onchange();els.cfAddrRows.children[0].children[0].children[0].onclick();assert.match(els.cfPointer.textContent,/\$02FF→\$43, \$0200→\$C0/);
+els.cfExport.onclick();assert.equal(JSON.parse(exports[2][1]).control.copies.length,2);ui.invalidate();assert.equal(els.cfResults.hidden,true);assert.equal(els.cfHeader.disabled,true);
+bytes=DF.rom();els.cfMode.value='ALL';await els.cfRun.onclick();assert.match(els.cfCopyInfo.textContent,/Точный шаблон не подтверждён/);assert.equal(els.cfHeader.disabled,true);
+els.cfScript.value='bad';await els.cfRun.onclick();assert.match(els.cfStatus.textContent,/Строка/);
+els.cfScript.value='120 NONE';const pending=els.cfRun.onclick();ui.hide();await pending;assert.equal(els.cfResults.hidden,true);
+console.log('Control UI: 36 addresses, 2 copy options, forward PRG query, mode filters, branch/indirect slices, header/JSON and cancellation.');
