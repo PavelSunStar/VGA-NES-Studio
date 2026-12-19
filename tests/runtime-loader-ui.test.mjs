@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import S from '../src/studio-core.js';import E from '../src/platformer-core.js';import X from '../src/platformer-export.js';import R from '../src/runtime-loader.js';
+import {mountRuntimeLoader} from '../src/runtime-loader-ui.mjs';
+const html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+class El{constructor(){this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}}
+const els=Object.fromEntries([...html.matchAll(/\bid="(rl[^"]+)"/g)].map(m=>[m[1],new El()]));
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:()=>new El()};globalThis.confirm=()=>true;
+let p=S.project(),exports=[],changes=0;
+const ui=mountRuntimeLoader({S,E,X,getProject:()=>p,loadDemo:d=>p=d.p,download:(n,d)=>exports.push([n,d]),status:()=>{},onChange:()=>changes++});
+ui.show();assert.equal(els.rlZip.disabled,true);els.rlDemo.onclick();
+assert.equal(els.rlMapRaw.textContent,'2548 B');assert.equal(els.rlMapPacked.textContent,'89 B');assert.equal(els.rlRAM.textContent,'1408 B');assert.equal(els.rlObjects.textContent,'4 слотов');
+assert.equal(els.rlMap.value,'kernel:nes_demo_map');assert.equal(els.rlZip.disabled,false);
+els.rlReport.onclick();assert.equal(exports.at(-1)[0],'runtime-memory.json');assert.equal(JSON.parse(exports.at(-1)[1]).stats.encodedBytes,89);
+els.rlCpp.onclick();assert.match(exports.at(-1)[1],/NESVGA::kernel_0::nes_demo_map/);els.rlZip.onclick();assert.equal(exports.at(-1)[0],'PlatformGame.zip');
+els.rlLevel.value='1';els.rlLevel.onchange();els.rlMap.value='copy';els.rlApply.onclick();assert.equal(R.choice(p,1).map,'copy');assert.ok(R.plan(p,S,E).stats.encodedBytes>89);
+p.levels[0].map[0]=(p.levels[0].map[0]+1)%p.tiles.length;ui.show();assert.match(els.rlIssues.textContent,/не совпадает/);assert.equal(els.rlZip.disabled,true);
+els.rlAutoAll.onclick();assert.equal(els.rlZip.disabled,false);assert.deepEqual(R.config(p).levels,{});
+p=S.load(S.serialize(p)).p;ui.show();assert.equal(els.rlEnabled.checked,true);
+els.rlEnabled.checked=false;els.rlEnabled.onchange();assert.equal(els.rlZip.disabled,true);assert.ok(!X.files(p)['PlatformGame/runtime_levels.cpp']);assert.ok(changes>=4);
+console.log('Runtime Loader UI: demo, byte report, binding, codec selection, stale binding refusal, ZIP, persistence and raw fallback.');

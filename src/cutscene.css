@@ -1,0 +1,19 @@
+/* Timeline surfaces integrate with the existing desktop IDE. */
+#cutscenes [hidden]{display:none!important}
+#cutscenes input[type=number]{width:90px}
+#cutscenes input[type=range]{width:calc(100% - 140px);accent-color:#7fe5c2}
+#cutscenes label{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cutscenes textarea{min-width:260px;width:100%;font-family:inherit}
+#cutscenes .cs-workspace{display:grid;grid-template-columns:minmax(340px,1.2fr) minmax(270px,1fr);gap:10px}
+#cutscenes .cs-preview{background:#0a1018;min-height:260px;display:grid;place-items:center;position:relative;border:1px solid #334957;border-radius:5px;overflow:hidden}
+#cutscenes canvas{width:min(100%,640px);height:auto;image-rendering:pixelated;display:block}
+#cutscenes .cs-caption{position:absolute;left:3%;right:3%;bottom:12px;padding:8px;background:#0a1018df;text-align:center;color:#e6edf3;font:13px monospace;overflow-wrap:anywhere}
+#cutscenes .cs-ruler{margin:0 12px 0 130px;display:flex;justify-content:space-between;font:11px monospace;color:#99abb9}
+#cutscenes .cs-lane{display:grid;grid-template-columns:118px minmax(0,1fr);min-height:33px;align-items:center;gap:12px;border-top:1px solid #2b404d}
+#cutscenes .cs-lane-label{font-size:12px;color:#b8cbd7}
+#cutscenes .cs-lane-track{height:29px;position:relative;margin:0 12px;background:#101a24}
+#cutscenes .cs-gridline,#cutscenes .cs-playhead{position:absolute;top:0;bottom:0;width:1px;background:#334957;pointer-events:none}
+#cutscenes .cs-playhead{background:#ffcb71;z-index:3;box-shadow:0 0 4px #ffcb71}
+#cutscenes .cs-key{position:absolute;top:3px;transform:translateX(-50%);font:12px monospace;padding:2px 5px;min-width:22px;height:24px;background:#28494f;border:1px solid #61c0ac;color:#a8e9dc;z-index:2}
+#cutscenes .cs-key.selected{background:#7fe5c2;color:#102620;z-index:4}
+@media(max-width:950px){#cutscenes .cs-workspace{grid-template-columns:1fr}}

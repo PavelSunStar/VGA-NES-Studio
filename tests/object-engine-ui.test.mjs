@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import S from '../src/studio-core.js';import E from '../src/platformer-core.js';import X from '../src/platformer-export.js';import R from '../src/runtime-loader.js';import {mountObjectEngine} from '../src/object-engine-ui.mjs';
+const O=E.objectEngine,html=fs.readFileSync(new URL('../studio.html',import.meta.url),'utf8');
+const ctx={fillRect(){},drawImage(){},strokeRect(){}};
+class El{constructor(){this.children=[];this.value='';}append(...x){this.children.push(...x);}replaceChildren(...x){this.children=x;}getContext(){return ctx;}}
+const els=Object.fromEntries([...html.matchAll(/\bid="(oe[^"]+)"/g)].map(m=>[m[1],new El()]));
+globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:()=>new El()};globalThis.confirm=()=>true;
+let p=S.project(),exports=[],changes=0,open=null;
+const ui=mountObjectEngine({S,E,X,R,getProject:()=>p,loadDemo:d=>p=d.p,openEngine:(...v)=>open=v,download:(n,d)=>exports.push([n,d]),status:()=>{},onChange:()=>changes++});
+ui.show();assert.equal(els.oeApply.disabled,true);assert.equal(els.oeZip.disabled,true);
+els.oeDemo.onclick();assert.match(els.oeCount.textContent,/6 профилей · 102 B/);assert.equal(els.oeDefinitions.children.length,6);assert.match(els.oeSimulation.textContent,/спят 3/);assert.equal(els.oeActors.children[1].children[2].textContent,'SLEEP');assert.equal(R.config(p).enabled,true);
+els.oeObject.value='1';els.oeObject.onchange();assert.equal(els.oeAI.value,'guard');
+els.oeAI.value='chase';els.oe_margin.value='48';els.oeApply.onclick();assert.equal(p.platformer.levels[0].objects[1].behavior.ai,'chase');assert.equal(p.platformer.levels[0].objects[1].behavior.margin,48);
+els.oeCopy.onclick();els.oeObject.value='4';els.oeObject.onchange();els.oePaste.onclick();assert.equal(p.platformer.levels[0].objects[4].behavior.ai,'chase');
+els.oe_airFrames.value='8';const before=S.serialize(p);els.oeApply.onclick();assert.match(els.oeStatus.textContent,/Invalid object behavior/);assert.equal(S.serialize(p),before);
+els.oeObject.onchange();els.oeRemove.onclick();assert.equal(p.platformer.levels[0].objects[4].behavior,undefined);assert.match(els.oeCount.textContent,/5 профилей/);
+els.oeRight.onclick();assert.match(els.oeSimulation.textContent,/тик 30/);els.oeReset.onclick();assert.match(els.oeSimulation.textContent,/тик 0/);
+els.oeHeader.onclick();assert.equal(exports.at(-1)[0],'object_behaviors.h');assert.match(exports.at(-1)[1],/BEHAVIOR_COUNT=5/);els.oeZip.onclick();assert.equal(exports.at(-1)[0],'PlatformGame.zip');
+els.oeLevel.value='1';els.oeLevel.onchange();els.oeObject.value='1';els.oeObject.onchange();els.oeEngine.onclick();assert.deepEqual(open,[1,1]);
+p=S.load(S.serialize(p)).p;ui.show();assert.equal(O.entries(p).length,5);assert.ok(changes>=4);
+console.log('Object Engine UI: demo, live ticks, pose/activation fields, profile copy/paste, validation, removal, export and project roundtrip.');

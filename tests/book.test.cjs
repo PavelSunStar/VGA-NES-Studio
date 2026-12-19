@@ -14,7 +14,7 @@ assert.deepEqual(B.uxrom(0x8123,1,4),{bank:1,offset:0x4123,fixed:false});assert.
 const tile=new Uint8Array(16);tile[0]=0x80;tile[8]=0x40;assert.deepEqual(B.tile(tile).slice(0,8),[1,2,0,0,0,0,0,0]);assert.deepEqual(B.tile(Array(16).fill(255)),Array(64).fill(3));assert.throws(()=>B.tile([1]));
 assert.equal(B.frame(0,false,true).dots,89342);assert.equal(B.frame(0,true,true).dots,89341);assert.equal(B.frame(0,true,false).dots,89342);
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'book.html'),'utf8'),index=fs.readFileSync(path.join(root,'index.html'),'utf8');
-assert.ok(index.includes('href="book.html"'));
+assert.match(index,/data-tool="book"/);assert.match(index,/id="book"[^>]+data-src="book.html\?v=1\.27"/);assert.match(index,/#book'\?'book'/);
 const all=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(all).size,all.length,'unique ids');
 const cha=[...html.matchAll(/<article class="chapter" id="([^"]+)" data-title="([^"]+)">([\s\S]*?)<\/article>/g)];assert.equal(cha.length,12);
 for(const c of cha){assert.ok(c[3].includes('<h1>'));assert.ok(c[3].includes('class="exercise"'));assert.ok(c[3].includes('class="source-list"'));}

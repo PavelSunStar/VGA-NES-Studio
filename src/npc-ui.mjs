@@ -1,0 +1,60 @@
+/* MIT — NPC authoring, branching dialogue and quest journal workbench. */
+export function mountNPC({S,E,X,Demo,getProject,loadDemo,download,onChange,openGame,storage=globalThis.localStorage}){
+ const N=E.npc,I=E.inventory,$=id=>document.getElementById('nq'+id),txt=(id,v)=>$(id).textContent=String(v);
+ let p,s=null,ni=-1,di=-1,qi=-1,ci=-1,last=null,images=null;
+ const cfg=()=>N.config(p),val=id=>$(id).value,num=id=>{const v=val(id);if(v.trim()===''||!Number.isInteger(+v))throw Error('Введите число: '+id);return +v;};
+ function note(t,bad=false){txt('Status',t);$('Status').classList.toggle('error',bad);}
+ const guard=fn=>()=>{try{fn();}catch(e){note(e.message,true);}};
+ const pairs=(a,name)=>a.map(v=>[v.id,'#'+v.id+' · '+name(v)]),levels=()=>p.levels.map((v,i)=>[i,v.name]),items=()=>pairs(I.config(p).items,v=>v.name),quests=()=>pairs(cfg().quests,v=>v.title),nodes=()=>pairs(cfg().nodes,v=>v.text.slice(0,36)),flags=()=>Array.from({length:16},(_,i)=>[i,'F'+i]);
+ function opts(id,a,v){const el=$(id);el.replaceChildren(...a.map(([k,l])=>{const o=document.createElement('option');o.value=String(k);o.textContent=String(l);return o;}));el.value=String(a.some(([k])=>String(k)===String(v))?v:a[0]?.[0]??'');}
+ function set(id,v){$(id).value=String(v);}
+ function table(id,rows){$(id).replaceChildren(...rows.map(row=>{const tr=document.createElement('tr');for(const t of row){const td=document.createElement('td');td.textContent=String(t);tr.append(td);}return tr;}));}
+ const get=(id,list)=>cfg()[list].find(v=>v.id===id),select=(id,rows,v)=>opts(id,[[-1,'+ Новый'],...rows],v);
+ function npcFields(){const n=get(ni,'npcs'),l=n?.level??0,q=E.level(p,l);set('Name',n?.name??'New NPC');opts('Level',levels(),l);set('X',n?.x??q.sx);set('Y',n?.y??q.sy);opts('Sprite',p.sprites.flatMap((v,i)=>v.w<=16&&v.h<=16?[[i,'Sprite #'+i]]:[]),n?.sprite);opts('Root',nodes(),n?.root);$('NPCDelete').disabled=ni<0;$('NPCSave').disabled=!cfg().nodes.length;}
+ function questFields(){const q=get(qi,'quests');set('Title',q?.title??'New quest');set('Description',q?.description??'Describe the objective.');opts('NeedItem',[[-1,'Нет'],...items()],q?.needItem);set('NeedAmount',q?.needAmount??0);$('Consume').checked=q?.consume??false;opts('RewardItem',[[-1,'Нет'],...items()],q?.rewardItem);set('RewardAmount',q?.rewardAmount??0);set('RewardScore',q?.rewardScore??0);$('QuestDelete').disabled=qi<0;}
+ function choiceFields(){const d=get(di,'nodes'),o=d?.choices[ci];set('Label',o?.label??'Continue');opts('Next',[[-1,'Закрыть'],...nodes()],o?.next);opts('Condition',N.conditions.map(k=>[k,k]),o?.condition);conditionFields(o);opts('Action',N.actions.map(k=>[k,k]),o?.action);actionFields(o);$('ChoiceSave').disabled=!d;$('ChoiceDelete').disabled=!d||ci<0;}
+ function conditionFields(o){const k=val('Condition');opts('Slot',k==='itemGe'?items():k==='flagEq'?flags():k==='questEq'?quests():[[0,'—']],o?.slot);set('Test',o?.test??(k==='itemGe'?1:0));$('Slot').disabled=$('Test').disabled=k==='always';}
+ function actionFields(o){const a=val('Action');opts('Target',a==='trade'?items():a==='setFlag'?flags():['startQuest','completeQuest'].includes(a)?quests():[[0,'—']],o?.target);set('Value',o?.value??(a==='trade'?1:0));opts('Offer',a==='trade'?items():[[0,'—']],o?.offer);set('Amount',o?.amount??(a==='trade'?1:0));$('Target').disabled=a==='none';$('Value').disabled=!['trade','setFlag'].includes(a);$('Offer').disabled=$('Amount').disabled=a!=='trade';}
+ function nodeFields(){const d=get(di,'nodes');set('Text',d?.text??'New dialogue.');$('NodeDelete').disabled=di<0;if(ci>= (d?.choices.length??0))ci=-1;select('Choice',d?.choices.map((v,i)=>[i,(i+1)+'. '+v.label])||[],ci);choiceFields();}
+ function render(){const c=cfg(),enabled=N.used(p);$('Editor').hidden=$('Bench').hidden=!enabled;$('Enable').disabled=enabled;for(const id of ['HeaderNPC','HeaderDialogue','HeaderQuest','Zip'])$(id).disabled=!enabled;txt('Summary',c.npcs.length+' / 32 NPC · '+c.nodes.length+' / 128 узлов · '+c.quests.length+' / 32 заданий'+(enabled?' · '+I.size(p)+' B checkpoint':''));if(!enabled)return;
+  if(!get(ni,'npcs'))ni=-1;if(!get(di,'nodes'))di=-1;if(!get(qi,'quests'))qi=-1;
+  select('NPC',pairs(c.npcs,v=>v.name),ni);select('Node',nodes(),di);select('Quest',quests(),qi);npcFields();questFields();nodeFields();
+  table('Branches',c.nodes.map(d=>['#'+d.id,d.text,d.choices.map(o=>o.label+' → '+(o.next<0?'END':'#'+o.next)+' ['+o.action+']').join(' | ')]));}
+ function picture(t,mask){const c=document.createElement('canvas');c.width=t.w;c.height=t.h;const ctx=c.getContext('2d');for(let i=0;i<t.p.length;i++)if(!mask||t.p[i]){ctx.fillStyle=p.palette[t.p[i]];ctx.fillRect(i%t.w,Math.floor(i/t.w),1,1);}return c;}
+ function paint(){if(!s){txt('Hud','Проверьте геометрию проекта');return;}const l=p.levels[s.level],q=E.level(p,s.level),cam=E.camera(p,s),ctx=$('Screen').getContext('2d');ctx.imageSmoothingEnabled=false;ctx.fillStyle=p.palette[0];ctx.fillRect(0,0,320,240);for(let y=Math.floor(cam.y/16);y<Math.min(l.h,Math.ceil((cam.y+240)/16));y++)for(let x=Math.floor(cam.x/16);x<Math.min(l.w,Math.ceil((cam.x+320)/16));x++)ctx.drawImage(images.tiles[E.tileAt(p,s,x,y)],x*16-cam.x,y*16-cam.y);
+  if(E.world.used(p))for(const r of E.world.config(p).portals)if(r.from===s.level){ctx.strokeStyle=E.world.allowed(s,r)?'#80e7c5':'#ff9d78';ctx.strokeRect(r.x*16-cam.x+1,r.y*16-cam.y+1,13,13);}
+  const draw=(x,y,id)=>{const im=p.sprites[id];ctx.drawImage(images.sprites[id],x-cam.x+Math.trunc((12-im.w)/2),y-cam.y+Math.trunc((14-im.h)/2));};
+  q.objects.forEach((o,i)=>{const a=s.objects[i];if(E.objectEngine.active(a))draw(a.x,a.y,E.objectEngine.frame(o,a,s,E.config(p).animTicks));});for(const n of cfg().npcs)if(n.level===s.level)draw(n.x*16+2,n.y*16+2,n.sprite);draw(s.x,s.y,E.frame(E.config(p).sprite,E.config(p).frames,s.tick,E.config(p).animTicks,s.moving));
+  for(const [bs,color] of [[s.pulses,2],[s.hostileShots||[],8]]){ctx.fillStyle=p.palette[color];for(const b of bs)if(b.ttl)ctx.fillRect(b.x-cam.x,b.y-cam.y,4,4);}
+  txt('Hud',(s.won?'FINISH · ':s.over?'GAME OVER · ':'')+l.name+' · X '+s.x+' · очки '+s.score+' · HP '+s.hp+' · тик '+s.tick);txt('Bag',I.config(p).items.map(t=>t.name+' ×'+s.progress.qty[t.id]).join(' · '));txt('Checkpoint',p.levels[s.saved.level].name+' ('+s.saved.x+', '+s.saved.y+')');
+  const n=N.nearest(p,s),d=N.node(p,s.talkNode);$('Talk').disabled=s.won||s.over||(!n&&!d);txt('Talk',d?'Закрыть разговор (T)':n?'Поговорить: '+n.name:'Подойдите к NPC');txt('Speaker',d?N.npc(p,s.talkNPC).name:'Диалог');txt('Line',d?d.text:'Подойдите к персонажу и нажмите T.');for(let i=0;i<4;i++){const o=d?.choices[i],b=$('Answer'+i);b.hidden=!o;b.disabled=!o||!N.available(p,s,o);b.textContent=o?(i+1)+'. '+o.label:'';}
+  table('Journal',cfg().quests.map(q=>[q.title,N.states[s.progress.quests[q.id]],q.description,q.rewardItem>=0?I.item(p,q.rewardItem).name+' ×'+q.rewardAmount+' · '+q.rewardScore+' pts':q.rewardScore+' pts']));
+  txt('Last',last?.dialogueBlocked?'Ответ недоступен':last?.trade?'Обмен выполнен':last?.questChanged>=0?'Задание обновлено: '+N.quest(p,last.questChanged).title:'');}
+ function reset(){last=null;s=null;if(N.used(p)&&E.diagnose(p).ok){s=E.start(p);images={tiles:p.tiles.map(t=>picture(t,false)),sprites:p.sprites.map(t=>picture(t,true))};}paint();}
+ function persist(c){S.validate({...p,npcSystem:c});p.npcSystem=c;render();reset();onChange?.();note('Изменения сохранены в проекте.');}
+ function upsert(list,id,max,obj){const c=structuredClone(cfg());if(id<0){id=Array.from({length:max},(_,i)=>i).find(i=>!c[list].some(v=>v.id===i));if(id===undefined)throw Error('Лимит '+max);c[list].push({...obj,id});}else{c[list]=c[list].map(v=>v.id===id?{...obj,id}:v);}persist(c);return id;}
+ function remove(list,id){const c=structuredClone(cfg());c[list]=c[list].filter(v=>v.id!==id);persist(c);}
+ function show(){if(p!==getProject()){p=getProject();ni=di=qi=ci=-1;}render();reset();note(N.used(p)?'Создайте диалоги, задания и NPC либо испытайте пример.':'Включите NPC & Quest System или откройте пример.');}
+ $('Demo').onclick=guard(()=>{if(confirm('Открыть Original Lantern Station? Текущий проект будет заменён.')){loadDemo(Demo.demo());show();note('Поговорите с Keeper: принять задание, затем вправо в пещеру. Вернитесь, отдайте руду, купите аптечку и пройдите в обсерваторию.');}});
+ $('Enable').onclick=guard(()=>{const platformer=structuredClone(E.config(p));for(let i=0;i<p.levels.length;i++)platformer.levels[i]??=E.level(p,i);const n={...p,platformer,entitySystem:p.entitySystem||E.entitySystem.fresh(),eventSystem:p.eventSystem||E.eventSystem.fresh(),inventory:p.inventory||I.fresh(),npcSystem:N.fresh()};S.validate(n);Object.assign(p,n);show();onChange?.();});
+ $('NPC').onchange=guard(()=>{ni=num('NPC');npcFields();});$('Node').onchange=guard(()=>{di=num('Node');ci=-1;nodeFields();});$('Quest').onchange=guard(()=>{qi=num('Quest');questFields();});$('Choice').onchange=guard(()=>{ci=num('Choice');choiceFields();});
+ $('Condition').onchange=guard(()=>conditionFields());$('Action').onchange=guard(()=>actionFields());
+ $('NPCSave').onclick=guard(()=>{ni=upsert('npcs',ni,32,{name:val('Name').trim(),level:num('Level'),x:num('X'),y:num('Y'),sprite:num('Sprite'),root:num('Root')});render();});
+ $('NPCDelete').onclick=guard(()=>{if(ni>=0){remove('npcs',ni);ni=-1;render();}});
+ $('QuestSave').onclick=guard(()=>{const needItem=num('NeedItem'),rewardItem=num('RewardItem');qi=upsert('quests',qi,32,{title:val('Title').trim(),description:val('Description').trim(),needItem,needAmount:needItem<0?0:num('NeedAmount'),consume:needItem>=0&&$('Consume').checked,rewardItem,rewardAmount:rewardItem<0?0:num('RewardAmount'),rewardScore:num('RewardScore')});render();});
+ $('QuestDelete').onclick=guard(()=>{if(qi>=0){remove('quests',qi);qi=-1;render();}});
+ $('NodeSave').onclick=guard(()=>{di=upsert('nodes',di,128,{text:val('Text').trim(),choices:get(di,'nodes')?.choices||[]});render();});
+ $('NodeDelete').onclick=guard(()=>{if(di>=0){remove('nodes',di);di=ci=-1;render();}});
+ $('ChoiceSave').onclick=guard(()=>{const d=get(di,'nodes');if(!d)throw Error('Сначала создайте узел диалога');const a=val('Action'),k=val('Condition'),o={label:val('Label').trim(),next:num('Next'),condition:k,slot:k==='always'?0:num('Slot'),test:k==='always'?0:num('Test'),action:a,target:a==='none'?0:num('Target'),value:['trade','setFlag'].includes(a)?num('Value'):0,offer:a==='trade'?num('Offer'):0,amount:a==='trade'?num('Amount'):0};const choices=structuredClone(d.choices);if(ci<0)choices.push(o);else choices[ci]=o;upsert('nodes',di,128,{text:d.text,choices});if(ci<0)ci=choices.length-1;render();});
+ $('ChoiceDelete').onclick=guard(()=>{const d=get(di,'nodes');if(d&&ci>=0){const choices=structuredClone(d.choices);choices.splice(ci,1);upsert('nodes',di,128,{text:d.text,choices});ci=-1;render();}});
+ function ready(){if(!s)throw Error('Исправьте проект');}
+ function advance(input,n=1){ready();last=null;for(let i=0;i<n;i++){const e=E.step(p,s,input);if(e.questChanged>=0||e.trade||e.dialogueBlocked)last=e;}paint();}
+ $('Reset').onclick=guard(reset);$('Talk').onclick=guard(()=>advance({talk:true}));for(let i=0;i<4;i++)$('Answer'+i).onclick=guard(()=>advance({choice:i}));
+ opts('Input',[[0,'NONE'],[1,'LEFT'],[2,'RIGHT'],[4,'JUMP'],[6,'RIGHT + JUMP'],[10,'RIGHT + FIRE']],2);
+ function tick(n){const mask=num('Input');advance({left:!!(mask&1),right:!!(mask&2),jump:!!(mask&4),fire:!!(mask&8)},n);}
+ $('Step').onclick=guard(()=>tick(1));$('Step30').onclick=guard(()=>tick(30));
+ $('SaveLocal').onclick=guard(()=>{ready();I.saveLocal(p,s,storage);note('Checkpoint и журнал сохранены.');});
+ $('LoadLocal').onclick=guard(()=>{ready();E.loadProgress(p,s,I.loadLocal(p,storage));last=null;paint();note('Checkpoint и журнал восстановлены.');});
+ for(const [id,part] of [['HeaderNPC','npc'],['HeaderDialogue','dialogues'],['HeaderQuest','quests']])$(id).onclick=guard(()=>download(part+'.h',N.header(p,part)));$('Zip').onclick=guard(()=>download('PlatformGame.zip',X.zip(p),'application/zip'));$('Game').onclick=guard(()=>openGame(E.world.config(p).start));
+ return {show};
+}
