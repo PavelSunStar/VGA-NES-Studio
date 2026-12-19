@@ -17,6 +17,14 @@ assert.throws(()=>L.parseHeader(h),/неоднозначен/);let direct=L.pars
 const pal='static uint16_t color_Palette[256]={'+words.join(',')+'};';
 const h81=h.replace('8,0,0,0','129,0,0,0');
 const src=L.parseHeader(h81+'\n'+pal);assert.equal(src.native.sprites[0].p[0],224);
+// Two independent RGB332 arrays share one output palette, including disjoint colors.
+const rawTile=[8,0,0,0,0,0,16,0,16,0,...Array(256).fill(3)];
+const dual=L.parseHeader(h+'\nstatic const uint8_t test_tiles[] = {'+rawTile.join(',')+'};','RGB332').native;
+assert.equal(dual.sprites.length,1);assert.equal(dual.tiles.length,1);
+assert.equal(dual.palette[dual.sprites[0].p[0]],'#ff0000');assert.equal(dual.palette[dual.tiles[0].p[0]],'#0000ff');
+const rgb16=(name,w,h,c)=>'const uint8_t '+name+'[] = {'+[16,0,0,0,0,0,w,0,h,0,...Array(w*h).fill([c&255,c>>8]).flat()].join(',')+'};';
+const dual16=L.parseHeader(rgb16('sprites',8,8,0xf800)+'\n'+rgb16('tiles',16,16,0x001f)).native;
+assert.equal(dual16.palette[dual16.sprites[0].p[0]],'#ff0000');assert.equal(dual16.palette[dual16.tiles[0].p[0]],'#0000ff');
 assert.throws(()=>L.read({schema:'VGA-Link',version:999}),/Версия/);
 let rom={...p,romBase64:'TEST'};assert.equal(L.sanitizeNative(rom).romBase64,null);assert.equal(rom.romBase64,'TEST');
 console.log('PASS VGA Link: project archive, indexed mask, stable IDs, map/collision, merge without logic loss, .h data parsing, ROM exclusion');

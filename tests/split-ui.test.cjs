@@ -5,7 +5,10 @@ const downloads=[],blobs=[],listeners={},launches=[];let remembered;
 const ctx={fillText(){},clearRect(){},fillRect(){},strokeRect(){},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},drawImage(){}};
 class Element{
  constructor(tag='div',id=''){this.tagName=tag;this.id=id;this.children=[];this.value='';this.style={};this.dataset={};this.classList={toggle(){}};this.width=384;this.height=384;}
- append(...x){this.children.push(...x);}
+ append(...x){this.children.push(...x);if(this.tagName==='select'&&!this.value)this.value=x[0]?.value??'';}
+ prepend(...x){this.children.unshift(...x);}
+ showModal(){this.open=true;}
+ close(){this.open=false;}
  replaceChildren(...x){this.children=x;if(this.tagName==='select')this.value=x[0]?.value??'';}
  getContext(){return ctx;}
  setAttribute(){}
@@ -21,7 +24,8 @@ const tabs=[...html.matchAll(/data-tab="([^"]+)"/g)].map(m=>{const e=new Element
 const headers=[...html.matchAll(/data-header="([^"]+)"/g)].map(m=>{const e=new Element('button');e.dataset.header=m[1];return e;});
 const sections=tabs.map(t=>elements[t.dataset.tab]);
 const outputs=[...html.matchAll(/data-output="([^"]+)"/g)].map(m=>{const e=new Element('button');e.dataset.output=m[1];return e;});
-const document={body:new Element(),getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:t=>new Element(t),querySelectorAll:q=>q==='[data-tab]'?tabs:q==='[data-header]'?headers:q==='.section'?sections:q==='[data-output]'?outputs:[]};
+const linkHost=new Element();
+const document={body:new Element(),querySelector:q=>q==='header .row'?linkHost:null,getElementById:id=>{assert.ok(elements[id],id);return elements[id];},createElement:t=>new Element(t),querySelectorAll:q=>q==='[data-tab]'?tabs:q==='[data-header]'?headers:q==='.section'?sections:q==='[data-output]'?outputs:[]};
 // Substitute only the asynchronous preview module boundary; preview behavior itself is tested with the real module.
 const uiSource=fs.readFileSync(path.join(root,'src/studio-ui.js'),'utf8');
 
@@ -30,6 +34,11 @@ context.window=context;context.parent=context;
 for(const [,f] of html.matchAll(/<script src="([^?]+)\?[^"]+"><\/script>/g)) vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),context,{filename:f});
 const tab=id=>tabs.find(x=>x.dataset.tab===id).click();
 assert.ok(elements.status.textContent.includes('Проект'));
+assert.ok(linkHost.children.some(x=>x.id==='vgaLinkOpen'),'VGA Link button mounts in desktop shell');
+const headerFixture=context.NESStudio.project();headerFixture.sprites[0].p[0]=1;headerFixture.tiles[0].p[0]=2;
+const imported=context.VGALink.parseHeader(context.NESStudio.header(headerFixture,'all')).native;
+assert.equal(JSON.stringify(imported.sprites),JSON.stringify(headerFixture.sprites));
+assert.equal(JSON.stringify(imported.tiles),JSON.stringify(headerFixture.tiles));
 
 assert.ok(context.NESAnalyzer);assert.ok(!tabs.some(t=>t.dataset.tab==='engine'));
 elements.demo.click();assert.ok(elements.status.textContent.includes('Original counter'));

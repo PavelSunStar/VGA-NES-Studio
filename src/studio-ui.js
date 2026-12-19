@@ -391,6 +391,6 @@ window.VGALinkUI?.mount({app:'nes',host:document.querySelector('header .row'),
  async apply(data,original){
   const loaded=S.load(JSON.stringify(data));reset(loaded);show('assets');
  },
- async merge(data,maps){const q=window.VGALink.mergeGraphics(p,data,maps);S.validate(q);reset({p:q,bytes:bytes});show('assets');}
+ async merge(data,maps){persistContext();const q=window.VGALink.mergeGraphics(p,data,maps);S.validate(q);const original=originalBytes;reset({p:q,bytes:bytes});originalBytes=original;show('assets');}
 });
 })();

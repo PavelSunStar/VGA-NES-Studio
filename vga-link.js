@@ -97,7 +97,7 @@ function parseHeader(text,mode='auto',paletteText=''){
  const arrays=(t,type)=>Array.from(clean(t).matchAll(new RegExp('\\b'+type+'\\s+([A-Za-z_]\\w*)\\s*\\[[^\\]]*\\]\\s*(?:PROGMEM\\s*)?=\\s*\\{([^}]*)\\}','g')),m=>{
    const body=m[2].trim();check(/^(?:\s*(?:0[xX][\da-fA-F]+|\d+)\s*,)*\s*(?:0[xX][\da-fA-F]+|\d+)?\s*$/.test(body),'В .h допускаются только обычные числовые массивы.');return {name:m[1],values:body.split(',').filter(x=>x.trim()).map(x=>Number(x.trim()))};});
  const palettes=arrays(text+'\n'+paletteText,'uint16_t').filter(a=>a.values.length===256&&a.values.every(i=>int(i,0,65535)));
- const word=palettes[0]?.values;const p=nativeProject('Импорт .h');let sprites=[],tiles=[],notes=[];
+ const word=palettes[0]?.values;const p=nativeProject('Импорт .h');let containers=[],notes=[];
  for(const a of arrays(text,'uint8_t')){
   const b=a.values;if(b.length<10||!b.every(x=>int(x,0,255))||![8,16,0x81].includes(b[0]))continue;
   const n=b[1]+1,base=2+n*4;if(base>b.length)continue;
@@ -107,14 +107,28 @@ function parseHeader(text,mode='auto',paletteText=''){
   const fmt=b[0]===16?565:b[0]===0x81?256:mode==='RGB332'?332:word?256:mode==='Indexed8'?256:0;
   check(fmt,'8-bit .h неоднозначен: добавьте palette.h или явно выберите RGB332.');
   check(fmt!==256||word,'Для Indexed8 нужен 256-элементный RGB565 массив палитры.');
-  let imp;if(fmt===256){const m=clean(text).match(/\b[A-Za-z_]\w*TransparentIndex\s*=\s*(-?\d+)\s*;/);imp=fromPaint({name:a.name,format:fmt,mask:m?Number(m[1]):0,palette:word,frames,maps:[]});}else imp=fromPaint({name:a.name,format:fmt,mask:-1,frames,maps:[]});
-  check(imp.native,'Нет кадров');if(sprites.length||tiles.length)check(JSON.stringify(p.palette)===JSON.stringify(imp.native.palette),'Несколько контейнеров с разными палитрами: импортируйте отдельно.');
-  p.palette=imp.native.palette;notes.push(...imp.notes);
-  if(/tile/i.test(a.name)&&imp.native.sprites.every(f=>f.w===16&&f.h===16))tiles.push(...imp.native.sprites);else sprites.push(...imp.native.sprites);
+  const maskMatch=clean(text).match(/\b[A-Za-z_]\w*TransparentIndex\s*=\s*(-?\d+)\s*;/);
+  const mask=fmt===256?(maskMatch?Number(maskMatch[1]):0):-1;
+  check(fmt!==256||int(mask,-1,255),'Некорректный прозрачный индекс.');
+  const role=/tile/i.test(a.name)&&frames.every(f=>f.w===16&&f.h===16)?'tile':'sprite';
+  containers.push({fmt,mask,role,frames});
  }
- check(sprites.length||tiles.length,'Не найден поддерживаемый VGA sprite container в .h.');
- check(sprites.length<=256&&tiles.length<=256,'Лимит 256 кадров в коллекции.');
- if(sprites.length)p.sprites=sprites;if(tiles.length)p.tiles=tiles;
+ check(containers.length,'Не найден поддерживаемый VGA sprite container в .h.');
+ const all=containers.flatMap(c=>c.frames.map(f=>({...f,fmt:c.fmt,mask:c.mask,role:c.role})));
+ const count=role=>all.filter(f=>f.role===role).length;
+ check(count('sprite')<=256&&count('tile')<=256,'Лимит 256 кадров в коллекции.');
+ // A header may contain separate RGB332/RGB565 sprite and tile arrays. Build one
+ // common palette across every container, instead of quantizing each separately.
+ let converted;
+ if(all.every(f=>f.fmt===256&&f.mask===all[0].mask)&&all[0].mask>=0){
+  const mask=all[0].mask;p.palette=word.map(from565);[p.palette[0],p.palette[mask]]=[p.palette[mask],p.palette[0]];
+  converted=all.map(f=>({...f,p:f.raw.map(x=>x===mask?0:x===0?mask:x)}));
+ }else{
+  const colors=all.map(f=>({...f,colors:Array.from({length:f.w*f.h},(_,i)=>{const x=f.fmt===565?f.raw[2*i]|f.raw[2*i+1]<<8:f.raw[i];return x===f.mask?null:f.fmt===565?from565(x):f.fmt===332?from332(x):from565(word[x]);})}));
+  const q=quantize(colors);p.palette=q.palette;converted=q.frames;
+  if(q.reduced)notes.push('Цвета сокращены до 255 видимых + прозрачный индекс 0.');
+ }
+ for(const [role,key] of [['sprite','sprites'],['tile','tiles']]){const fs=converted.filter(f=>f.role===role);if(fs.length)p[key]=fs.map(f=>({w:f.w,h:f.h,p:f.p}));}
  notes.push('Из .h импортированы только пиксельные контейнеры и палитра. Карты, звук, скелет и логика требуют исходного проекта или VGA Link.');
  return bundle('game',validateNative(p),{},notes);
 }
