@@ -11,6 +11,8 @@ jobs:
         with:
           node-version: "22"
       - run: node tests/vga-link.test.cjs
+      - run: |
+          for test in tests/classic/*_core.cjs; do node "$test" || exit $?; done
       - run: node tests/analysis-pro.test.cjs
       - run: node tests/analyzer-ui.test.cjs
       - run: node tests/analyzer.test.cjs
