@@ -163,3 +163,13 @@ Limitations: no cycle accuracy, no semantic game recovery, no hardware-bus conve
 - Static GitHub Pages entry, format documentation, synthetic regression tests.
 
 Limitations: no native reconstruction of game logic, no game-specific level or audio extraction, no VGA_Studio project round-trip yet. Target compilation, hardware and full browser testing remain pending.
+
+## VGA Link 1.0
+
+- Общий формат обмена, локальная передача между студиями и совместимая проекция ресурсов.
+- Сохранение исходников, безопасное обновление графики и импорт VGA .h.
+
+## Консолидация
+
+- Полный файловый снимок оригиналов в архивных ветках трёх студий.
+- Классические инструменты управления звуком, логикой и захватом NES распределены по профильным проектам.

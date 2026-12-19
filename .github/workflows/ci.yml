@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: node tests/vga-link.test.cjs
       - run: node tests/analysis-pro.test.cjs
       - run: node tests/analyzer-ui.test.cjs
       - run: node tests/analyzer.test.cjs

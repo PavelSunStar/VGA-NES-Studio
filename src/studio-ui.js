@@ -382,4 +382,15 @@ function grip(id,variable,axis,sign,min,max){
 grip('leftGrip','--left','x',1,160,420);grip('rightGrip','--right','x',-1,180,420);grip('bottomGrip','--bottom','y',-1,90,480);
 
 reset(visualDemo());void restoreDefault();
+
+// Shared local exchange with Paint Studio and the other IDE.
+window.VGALinkUI?.mount({app:'nes',host:document.querySelector('header .row'),
+ async exportCurrent(docs){
+   persistContext();const project=JSON.parse(S.serialize(p));return window.VGALink.bundle('nes',project,{...docs,nes:project},[]);
+ },
+ async apply(data,original){
+  const loaded=S.load(JSON.stringify(data));reset(loaded);show('assets');
+ },
+ async merge(data,maps){const q=window.VGALink.mergeGraphics(p,data,maps);S.validate(q);reset({p:q,bytes:bytes});show('assets');}
+});
 })();
