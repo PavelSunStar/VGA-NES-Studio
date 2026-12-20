@@ -28,6 +28,7 @@ jobs:
       - run: node tests/robot-events.test.cjs
       - run: node tests/robot-platforms.test.cjs
       - run: node tests/robot-boss.test.cjs
+      - run: node tests/robot-upgrade.test.cjs
       - run: node tests/control-flow-ui.test.mjs
       - run: node tests/control-flow.test.mjs
       - run: node tests/core.test.cjs
