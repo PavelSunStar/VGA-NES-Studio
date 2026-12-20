@@ -1,0 +1,16 @@
+/* Shared code editor surface; real textarea/pre retains focus, selection and copy. */
+.vce-editor{--vce-gutter-width:4ch;display:grid;grid-template-columns:var(--vce-gutter-width) minmax(0,1fr);position:relative;min-width:0;width:100%;margin:0;overflow:hidden;border:1px solid #344757;border-radius:6px;background:#1e1e1e;color:#d4d4d4;font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;tab-size:4;text-align:left;letter-spacing:normal}
+.vce-editor:focus-within{border-color:#67a7d5;box-shadow:0 0 0 1px #67a7d5}
+.vce-gutter{position:relative;overflow:hidden;background:#252526;border-right:1px solid #393939;color:#858585;user-select:none;pointer-events:none}
+.vce-numbers{position:absolute;inset:0 0 auto 0;padding:10px 7px 10px 3px;text-align:right;white-space:pre;font:inherit;line-height:inherit}
+.vce-body{position:relative;min-width:0;overflow:hidden}
+.vce-clip{position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none;z-index:0}
+.vce-highlight{position:absolute;top:0;left:0;min-width:100%;padding:10px 12px;white-space:pre;overflow-wrap:normal;word-break:normal;font:inherit;tab-size:4;color:#d4d4d4;letter-spacing:normal}
+.vce-editor .vce-source{display:block;position:relative;z-index:1;box-sizing:border-box;width:100%!important;min-width:0!important;margin:0!important;padding:10px 12px!important;border:0!important;border-radius:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:transparent!important;caret-color:#eee!important;font:inherit!important;line-height:inherit!important;tab-size:4!important;letter-spacing:normal!important;text-align:left!important;white-space:pre!important;overflow-wrap:normal!important;word-break:normal!important;overflow:auto!important}
+.vce-editor .vce-source code{font:inherit!important;color:transparent!important;background:transparent!important;white-space:inherit!important;letter-spacing:normal!important}
+.vce-editor .vce-source::placeholder{color:#929292!important;opacity:1}
+.vce-editor .vce-source::selection,.vce-editor .vce-source code::selection{background:#436e9d88;color:transparent}
+.vce-keyword{color:#569cd6}.vce-type{color:#4ec9b0}.vce-function{color:#dcdcaa}.vce-string{color:#ce9178}.vce-number{color:#b5cea8}.vce-comment{color:#6a9955}.vce-directive{color:#c586c0}.vce-key{color:#9cdcfe}.vce-operator{color:#d4d4d4}
+@media (forced-colors:active),(print){.vce-gutter,.vce-clip{display:none}.vce-editor{display:block;background:transparent;color:inherit}.vce-editor .vce-source,.vce-editor .vce-source code{color:inherit!important;caret-color:auto!important}}
+.vce-preview{width:min(1100px,94vw);max-height:90vh;padding:14px;border:1px solid #485971;border-radius:8px;background:#18222c;color:#e0e7f0;box-sizing:border-box}
+.vce-preview::backdrop{background:#0009}.vce-preview-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.vce-preview-bar select{flex:1;min-width:160px}.vce-preview-bar button,.vce-preview-bar select{font:inherit;background:#263a4d;color:#e0e7f0;border:1px solid #48627b;padding:7px 10px;border-radius:5px}.vce-preview textarea{height:min(65vh,600px);resize:vertical}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NES Emulator Handbook · NES VGA Studio</title><link rel="stylesheet" href="src/book.css?v=2"></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NES Emulator Handbook · NES VGA Studio</title><link rel="stylesheet" href="src/book.css?v=2"><link rel="stylesheet" href="code-editor.css?v=1"></head>
 <body><header class="book-header"><div class="brand">NES Emulator Handbook <span class="edition">1.27</span></div><div class="search"><input id="bookSearch" type="search" placeholder="Поиск по главам, адресам, терминам…" aria-label="Поиск по книге"></div><div class="tools"><button id="printBook" title="Распечатать все главы или сохранить PDF из браузера">Печать / PDF</button><a href="index.html#studio" target="_top">Studio ↗</a></div></header>
 <div class="layout"><aside class="sidebar"><p class="label">Пройденные главы</p><div class="progress" role="progressbar" id="bookProgress" aria-label="Прочитанные главы" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><i id="progressFill"></i></div><p class="progress-info" id="progressText">0 из 12</p><p class="label">Оглавление</p><nav id="bookToc" class="toc" aria-label="Главы учебника"><a href="#architecture">01 · Архитектура</a><a href="#rom">02 · Форматы ROM</a><a href="#bus">03 · Шина и память</a><a href="#cpu">04 · CPU 2A03</a><a href="#ppu">05 · PPU и графика</a><a href="#mapper">06 · Mapper</a><a href="#apu">07 · APU</a><a href="#timing">08 · Такты, DMA и IRQ</a><a href="#input">09 · Управление и сохранения</a><a href="#tests">10 · Тестирование</a><a href="#esp32">11 · ESP32-S3 и VGA</a><a href="#native">12 · От ROM к нативной игре</a></nav><p class="author-note">Оригинальный учебник NES VGA Studio. Материалы для собственных и разрешённых ROM.</p></aside>
 <main id="bookMain">
@@ -12,7 +12,7 @@
 <div class="lab"><h3>Лаборатория: нарисуй своего робота</h3><p>Нажимай клетки: светлая означает 1, тёмная — 0. В каждой строке восемь клеток, поэтому её можно записать одним байтом. Попробуй изменить глаза или придумать другого персонажа.</p>
 <div id="starterPixelGrid" class="tile-grid starter-pixels" role="group" aria-label="Рисунок 8 на 8"></div>
 <div class="lab-row"><button id="starterPixelReset" type="button">Робот</button><button id="starterPixelClear" type="button">Очистить</button></div>
-<p>Твой рисунок как массив C++ (8 байтов, старший бит — левый пиксель):</p><pre id="starterPixelCode" aria-live="polite"></pre>
+<p>Твой рисунок как массив C++ (8 байтов, старший бит — левый пиксель):</p><pre id="starterPixelCode" aria-live="polite" data-vga-code="auto"></pre>
 <p>Это монохромные данные спрайта, не готовая программа VGA. Позже игровой движок прочитает каждый бит и нарисует нужный цвет. В <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/" target="_blank" rel="noopener">Paint Studio</a> можно нарисовать цветной спрайт и экспортировать его; в <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/" target="_blank" rel="noopener">Game Constructor</a> — создать персонажа и мир без ROM.</p></div>
 <p><strong>Два пути:</strong> начни свою игру с рисунка или исследуй собственную/разрешённую NES ROM. Оба пути ведут к самостоятельной C++ игре для ESP32-S3. <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/ECOSYSTEM-ROADMAP.md">Общий план развития</a>.</p>
 <h2 id="architecture-structure">Компоненты консоли</h2>
@@ -29,7 +29,7 @@
 <p class="kicker">Глава 02 · Картридж</p><h1>Загрузка ROM</h1><p class="lede">Разбираем контейнер картриджа до запуска CPU. Ошибка в заголовке меняет все последующие адреса.</p>
 <h2 id="rom-layout">Структура файла</h2><div class="diagram"><div class="wide"><b>Header · 16 байтов</b> NES + 1A, размеры и флаги</div><div class="medium">↓ необязательный trainer (512 байтов) ↓</div><div><b>PRG-ROM</b> код и данные</div><div><b>CHR-ROM</b> графика</div><div><b>Прочее</b> зависит от формата</div></div>
 <p>Для обычного iNES первые четыре байта должны быть <code>4E 45 53 1A</code>. Байт 4 задаёт размер PRG в единицах 16 КиБ, байт 5 — CHR в единицах 8 КиБ. CHR-ROM нулевого размера обычно означает, что плата использует CHR RAM; объём и особенности определяются типом картриджа. Флаги 6–7 содержат mapper, mirroring и признаки формата. Trainer, если указан, располагается между заголовком и PRG.</p>
-<pre><code>// Учебная проверка обычного iNES, не обработчик NES 2.0.
+<pre data-vga-code="auto"><code>// Учебная проверка обычного iNES, не обработчик NES 2.0.
 bool validINes(const uint8_t* p, size_t size) {
     if (!p || size &lt; 16) return false;
     if (p[0]!=0x4e || p[1]!=0x45 || p[2]!=0x53 || p[3]!=0x1a)
@@ -42,7 +42,7 @@ bool validINes(const uint8_t* p, size_t size) {
         &amp;&amp; prg &lt;= size-start &amp;&amp; chr &lt;= size-start-prg;
 }</code></pre>
 <h2 id="rom-nes2">Отличия NES 2.0</h2><p>NES 2.0 расширяет номер mapper, вводит submapper, дополнительные способы кодирования размеров, отдельные размеры RAM/NVRAM, тип консоли и региональную информацию. Нельзя просто применять формулу iNES к любому файлу. После чтения заголовка проверьте границы каждой секции, поддерживаемые mapper и submapper, ограничения выделения памяти.</p>
-<h2 id="rom-embedded">ROM во Flash ESP32: файл .h</h2><p>В Studio откройте разрешённую ROM и нажмите <b>ROM → .h</b>. Выберите исходный файл или рабочую копию, имя массива и формат Arduino / ESP32. Результат — полный образ картриджа в виде массива <code>uint8_t</code> с <code>PROGMEM</code> и проверкой размера при компиляции. Все байты, включая iNES или NES 2.0 заголовок, trainer и дополнительные данные, сохраняются. Передайте массив и <code>sizeof</code> собственному загрузчику ROM, который проверяет заголовок. Для ESP32 используйте доступ к константным данным согласно вашему загрузчику и платформе; не копируйте весь массив в RAM без необходимости.</p><pre><code>#include "game_rom.h"
+<h2 id="rom-embedded">ROM во Flash ESP32: файл .h</h2><p>В Studio откройте разрешённую ROM и нажмите <b>ROM → .h</b>. Выберите исходный файл или рабочую копию, имя массива и формат Arduino / ESP32. Результат — полный образ картриджа в виде массива <code>uint8_t</code> с <code>PROGMEM</code> и проверкой размера при компиляции. Все байты, включая iNES или NES 2.0 заголовок, trainer и дополнительные данные, сохраняются. Передайте массив и <code>sizeof</code> собственному загрузчику ROM, который проверяет заголовок. Для ESP32 используйте доступ к константным данным согласно вашему загрузчику и платформе; не копируйте весь массив в RAM без необходимости.</p><pre data-vga-code="auto"><code>#include "game_rom.h"
 const uint8_t* image = game_rom;
 const size_t imageSize = sizeof(game_rom);
 // Передайте image и imageSize своему загрузчику картриджа.
@@ -55,7 +55,7 @@ const size_t imageSize = sizeof(game_rom);
 <article class="chapter" id="bus" data-title="CPU bus: карта памяти">
 <p class="kicker">Глава 03 · Память</p><h1>Шина CPU</h1><p class="lede">16-разрядный адрес не равен физическому смещению в ROM. Шина выбирает нужное устройство и воспроизводит его реакцию.</p>
 <h2 id="bus-map">Карта адресов</h2><div class="table-wrap"><table><thead><tr><th>Диапазон CPU</th><th>Назначение</th></tr></thead><tbody><tr><td><code>$0000–$1FFF</code></td><td>2 КиБ внутренней RAM, четыре зеркала</td></tr><tr><td><code>$2000–$3FFF</code></td><td>Восемь регистров PPU, повтор через 8 адресов</td></tr><tr><td><code>$4000–$4017</code></td><td>APU, DMA и порты ввода</td></tr><tr><td><code>$4018–$401F</code></td><td>Тестовые регистры CPU, не обычный игровой I/O</td></tr><tr><td><code>$4020–$5FFF</code></td><td>Область расширения картриджа</td></tr><tr><td><code>$6000–$7FFF</code></td><td>Часто PRG RAM, зависит от платы</td></tr><tr><td><code>$8000–$FFFF</code></td><td>Обычно PRG ROM; запись может управлять mapper</td></tr></tbody></table></div>
-<pre><code>// Фрагмент Bus::read для первых двух диапазонов.
+<pre data-vga-code="auto"><code>// Фрагмент Bus::read для первых двух диапазонов.
 if (addr &lt; 0x2000) return ram[addr &amp; 0x07ff];
 if (addr &lt; 0x4000) return ppu.readReg(addr &amp; 7);
 // Далее: APU, контроллеры, DMA, картридж и open bus.</code></pre>
@@ -70,7 +70,7 @@ if (addr &lt; 0x4000) return ppu.readReg(addr &amp; 7);
 <h2 id="cpu-state">Регистры и reset</h2><div class="table-wrap"><table><thead><tr><th>Регистр</th><th>Ширина</th><th>Роль</th></tr></thead><tbody><tr><td>A, X, Y</td><td>8 бит</td><td>Аккумулятор, индексные регистры</td></tr><tr><td>PC</td><td>16 бит</td><td>Адрес следующей инструкции</td></tr><tr><td>SP</td><td>8 бит</td><td>Смещение внутри страницы стека $0100–$01FF</td></tr><tr><td>P</td><td>8 бит</td><td>N, V, U, B, D, I, Z, C; B/U имеют особенности при сохранении</td></tr></tbody></table></div>
 <p>При reset используйте адрес из двух байтов $FFFC/$FFFD (младший, затем старший). Другие векторы находятся в $FFFA/$FFFB (NMI) и $FFFE/$FFFF (IRQ/BRK). Reset — не обычный JMP: модель аппаратного запуска, стек и флаги требуют отдельной проверки.</p>
 <h2 id="cpu-instruction">Инструкция и режим адресации</h2><p>Диспетчер извлекает opcode по PC, декодирует длину и режим адресации, получает операнд и выполняет действие. Для точной модели каждая операция шины должна происходить в правильный такт, в том числе холостые чтения, доступы к стеку и промежуточные записи RMW.</p>
-<pre><code>// Арифметическая часть ADC без побочных эффектов шины.
+<pre data-vga-code="auto"><code>// Арифметическая часть ADC без побочных эффектов шины.
 // Ricoh 2A03 считает в двоичном режиме даже при D=1.
 uint16_t sum = uint16_t(A) + operand + (C ? 1 : 0);
 uint8_t result = uint8_t(sum);
@@ -82,7 +82,7 @@ A = result;</code></pre>
 <div class="lab"><h3>Лаборатория: ADC и флаги</h3><p>Задайте аккумулятор, операнд и Carry. Сравните переполнение знакового и беззнакового результата.</p><div class="lab-row"><label>A (hex)<input id="adcA" value="7F" maxlength="4"></label><label>Операнд (hex)<input id="adcB" value="01" maxlength="4"></label><label>Carry<select id="adcC"><option value="0">0</option><option value="1">1</option></select></label><button id="adcCalc">ADC</button></div><div class="output" id="adcResult" role="status"></div></div>
 <h2 id="cpu-cycles">Длины, циклы и недокументированные инструкции</h2><p>Таблица должна описывать все 256 значений: мнемонику, режим адресации, размер, базовое число тактов и дополнительные условия. Однобайтовый NOP $EA отличается от недокументированных NOP с операндами. Если проигнорировать длину, PC начнёт читать операнд как команду. Для ветвлений учитывайте переход на другую страницу, для косвенного JMP — аппаратное поведение чтения старшего байта на границе страницы. KIL/JAM останавливает выполнение до reset; не заменяйте его произвольным NOP.</p>
 <p>Для недокументированных RMW-комбинаций проверяйте не только флаги и результат, но и последовательность операций шины. Нестабильные opcode выделяйте как отдельную группу и не обещайте точное поведение без аппаратных данных.</p>
-<div class="exercise"><h3>Практика 04</h3><pre><code>; Оригинальная микро-программа, загруженная по $C000
+<div class="exercise"><h3>Практика 04</h3><pre data-vga-code="auto"><code>; Оригинальная микро-программа, загруженная по $C000
 LDA #$7F
 CLC
 ADC #$01
@@ -96,7 +96,7 @@ JMP $C007 ; бесконечный цикл с известным адресом
 <h2 id="ppu-memory">Адресное пространство PPU</h2><div class="table-wrap"><table><thead><tr><th>Диапазон</th><th>Данные</th></tr></thead><tbody><tr><td><code>$0000–$1FFF</code></td><td>Pattern tables (CHR ROM/RAM)</td></tr><tr><td><code>$2000–$2FFF</code></td><td>Четыре логические nametable с атрибутами</td></tr><tr><td><code>$3000–$3EFF</code></td><td>Зеркальная область nametable</td></tr><tr><td><code>$3F00–$3FFF</code></td><td>Палитровая память с зеркалами</td></tr></tbody></table></div>
 <p>Физическую память nametable определяет mirroring картриджа. Нам важно хранить отдельно логический адрес PPU и выбранную физическую память. OAM — отдельное хранилище 64 спрайтов по четыре байта (Y, номер тайла, атрибуты, X).</p>
 <h2 id="ppu-tile">Декодирование тайла</h2><p>Один тайл 8×8 состоит из 16 байтов: восемь строк младшей битовой плоскости и восемь строк старшей. Объединение соответствующих битов даёт индекс 0–3; конкретный цвет определяется палитрой. Нулевой индекс спрайта прозрачен.</p>
-<pre><code>uint8_t tilePixel(const uint8_t tile[16], int x, int y) {
+<pre data-vga-code="auto"><code>uint8_t tilePixel(const uint8_t tile[16], int x, int y) {
     int bit = 7 - x; // x,y от 0 до 7
     return ((tile[y] &gt;&gt; bit) &amp; 1)
          | (((tile[y + 8] &gt;&gt; bit) &amp; 1) &lt;&lt; 1);
@@ -113,7 +113,7 @@ JMP $C007 ; бесконечный цикл с известным адресом
 <h2 id="mapper-banks">CPU адрес и физическое смещение</h2><p>CPU видит логические окна. Mapper выбирает, какой фрагмент ROM или RAM доступен в окне. Для дизассемблера важно хранить пару CPU-адрес + физическое PRG-смещение: одна и та же команда $8000 может принадлежать разным банкам.</p>
 <div class="table-wrap"><table><thead><tr><th>Mapper</th><th>Ключевой механизм</th><th>Проверка</th></tr></thead><tbody><tr><td>0 · NROM</td><td>Фиксированные 16/32 КиБ PRG</td><td>Зеркало 16 КиБ, CHR RAM</td></tr><tr><td>2 · UxROM</td><td>Выбираемый PRG-банк + фиксированный последний банк</td><td>Смена PRG, варианты bus conflict</td></tr><tr><td>3 · CNROM</td><td>Выбор CHR-банка</td><td>Смена графики без изменения PRG</td></tr><tr><td>1 · MMC1</td><td>Последовательная запись пяти битов, режимы PRG/CHR</td><td>Mirroring, сброс, последовательные CPU-записи</td></tr><tr><td>4 · MMC3</td><td>Несколько PRG/CHR окон, IRQ по PPU A12</td><td>Режимы банков, фильтр A12, линия IRQ</td></tr><tr><td>7, 66, 69 и другие</td><td>Дополнительные схемы и варианты</td><td>Отдельная спецификация и тест каждой платы</td></tr></tbody></table></div>
 <div class="lab"><h3>Лаборатория: учебный UxROM</h3><p>Представим ROM из четырёх банков по 16 КиБ. Переключайте нижнее окно $8000–$BFFF; верхнее $C000–$FFFF остаётся на последнем банке.</p><div class="lab-row"><label>Выбранный банк<select id="uxBank"><option>0</option><option>1</option><option>2</option><option>3</option></select></label><label>CPU адрес (hex)<input id="uxAddr" value="8123" maxlength="6"></label><button id="uxCalc">Отобразить</button></div><div class="output" id="uxResult" role="status"></div><small>Модель не реализует аппаратные bus conflict и конкретный submapper.</small></div>
-<h2 id="mapper-interface">Интерфейс компонента</h2><pre><code>// Эскиз собственного API. Методы ещё нужно реализовать.
+<h2 id="mapper-interface">Интерфейс компонента</h2><pre data-vga-code="auto"><code>// Эскиз собственного API. Методы ещё нужно реализовать.
 struct Mapper {
     virtual ~Mapper() = default;
     virtual uint8_t readCpu(uint16_t a) = 0;
@@ -135,7 +135,7 @@ struct Mapper {
 <p>Регистры $4015 и $4017 управляют состоянием каналов и frame sequencer. Реализация $4015 должна возвращать состояние счётчиков и флаги прерываний с правильными побочными эффектами, а не константу. Frame sequencer задаёт расписание обновления envelope, length, linear counter и sweep; это расписание не следует привязывать к частоте отображения VGA.</p>
 <h2 id="apu-timing">Архитектура синтеза</h2><div class="diagram"><div class="wide"><b>CPU writes</b> такт + адрес + значение</div><div><b>Pulse</b> 1 и 2</div><div><b>Triangle / Noise</b> таймеры</div><div><b>DMC</b> память + DMA</div><div class="medium">↓ микшер и преобразование частоты ↓</div><div class="wide"><b>PCM-буфер</b> I2S / WebAudio / файл</div></div>
 <p>Генерируйте уровни каналов на эмулируемом времени, затем пересчитывайте поток в частоту аудиовыхода. Реальный микшер нелинеен; простое суммирование допускается лишь как учебная аппроксимация. Для DMC синхронизируйте чтения CPU-шины и остановки CPU, даже если I2S работает в другом потоке. Не используйте звуковой callback как независимый логический таймер APU.</p>
-<h2 id="apu-events">События для музыкального редактора</h2><pre><code>// Формат журнала, не формат музыкальной композиции.
+<h2 id="apu-events">События для музыкального редактора</h2><pre data-vga-code="auto"><code>// Формат журнала, не формат музыкальной композиции.
 struct ApuEvent {
     uint64_t cpuCycle;
     uint16_t address;
@@ -151,7 +151,7 @@ struct ApuEvent {
 <h2 id="timing-frame">Кадр NTSC</h2><p>У NTSC отношение частот PPU к CPU равно 3:1. Полный кадр содержит 262 строки по 341 PPU-такту; при включённом рендеринге нечётный кадр короче на один PPU-такт. Поэтому нельзя выполнять одно и то же округлённое число CPU-тактов каждый кадр: погрешность будет накапливаться. PAL и Dendy имеют другие расписания; реализуем NTSC первым и явно помечаем остальные режимы как неподдержанные.</p>
 <div class="lab"><h3>Лаборатория: длина кадра NTSC</h3><div class="lab-row"><label>Кадр<select id="frameOdd"><option value="0">Чётный</option><option value="1">Нечётный</option></select></label><label>Рендеринг<select id="frameRender"><option value="1">Включён</option><option value="0">Выключен</option></select></label><button id="frameCalc">Вычислить</button></div><div class="output" id="frameResult" role="status"></div></div>
 <h2 id="timing-dma">DMA и прерывания</h2><p>Запись в $4014 запускает передачу 256 байтов CPU-памяти в OAM. Обычная OAM DMA занимает 513 или 514 CPU-тактов в зависимости от выравнивания, а с DMC возможны дополнительные взаимодействия. Пока CPU не выполняет инструкции, PPU и APU продолжают работу. Передача должна сохранять все побочные эффекты шины. NMI приходит от PPU, IRQ — от APU и поддерживающих его mapper; CPU проверяет прерывания в аппаратно определённые моменты.</p>
-<pre><code>// Идея планировщика, а не готовый cycle-accurate core.
+<pre data-vga-code="auto"><code>// Идея планировщика, а не готовый cycle-accurate core.
 void clockOneCpuCycle() {
     if (dma.hasBus()) dma.tick();
     else cpu.tick();
@@ -167,7 +167,7 @@ void clockOneCpuCycle() {
 <article class="chapter" id="input" data-title="Контроллеры, save state и SRAM">
 <p class="kicker">Глава 09 · Состояние</p><h1>Ввод и сохранения</h1><p class="lede">Поддержка стандартного контроллера, воспроизводимый ввод и корректное сохранение всей эмулируемой машины.</p>
 <h2 id="input-pad">Контроллер</h2><p>Для обычных контроллеров запись 1, затем 0 в младший бит $4016 фиксирует состояния кнопок. CPU получает их последовательными чтениями, для первого контроллера через $4016, второго через $4017. Порядок битов — A, B, Select, Start, Up, Down, Left, Right. После восьми чтений стандартный контроллер возвращает единицу в младшем бите. Верхние биты и взаимодействие DMC требуют отдельной проверки.</p>
-<pre><code>// Учебная модель фиксированного снимка после strobe.
+<pre data-vga-code="auto"><code>// Учебная модель фиксированного снимка после strobe.
 uint8_t latch = buttons; // биты A..Right
 uint8_t readBit() {
     uint8_t bit = latch &amp; 1;
@@ -183,14 +183,14 @@ uint8_t readBit() {
 <p class="kicker">Глава 10 · Проверка</p><h1>Лаборатория совместимости</h1><p class="lede">Тесты — основа развития. Вместо приблизительного «игра запустилась» фиксируем начальное состояние, ожидаемый результат, реальные байты и известные ограничения.</p>
 <h2 id="tests-order">Последовательность проверок</h2><div class="table-wrap"><table><thead><tr><th>Группа</th><th>Пример теста / коллекции</th><th>Что проверять</th></tr></thead><tbody><tr><td>CPU</td><td>branch_timing_tests, cpu_dummy_reads, cpu_dummy_writes</td><td>Переходы, дополнительные доступы шины</td></tr><tr><td>CPU opcodes</td><td>Собственные короткие программы, наборы CPU validation</td><td>Результаты, флаги, стек, PC, длина/время</td></tr><tr><td>PPU</td><td>ppu_vbl_nmi_timing и тесты из раздела PPU</td><td>VBlank, NMI, спрайты, скролл</td></tr><tr><td>APU и DMA</td><td>Разделы APU/DMA в каталоге NESdev</td><td>IRQ, регистры, DMC, длительность DMA</td></tr><tr><td>Mapper</td><td>Тесты плат и собственные банки-маркеры</td><td>Физические окна, CHR, mirroring, IRQ</td></tr></tbody></table></div>
 <p>Оригинальный каталог тестов и условия распространения смотрите в <a href="https://www.nesdev.org/wiki/Emulator_tests" target="_blank" rel="noopener">NESdev Emulator tests</a>. Не все ссылки могут работать; проверяйте описание и лицензию конкретного набора. Не добавляйте коммерческие ROM в публичный проект.</p>
-<h2 id="tests-method">Отладочный протокол</h2><pre><code>// Например, результат нашего собственного теста ADC.
+<h2 id="tests-method">Отладочный протокол</h2><pre data-vga-code="auto"><code>// Например, результат нашего собственного теста ADC.
 {
   "fixture": "adc-sign-overflow-v1",
   "expected": { "A": 128, "C": 0, "Z": 0, "N": 1, "V": 1 },
   "actual": null,
   "status": "not-run"
 }</code></pre><p>Сначала запускайте тесты на ПК без графической оболочки. Для сбоя сохраняйте хэш ROM, версию ядра, регион, mapper, входные данные, ожидаемое/фактическое состояние и последний набор обращений шины. Протокол отдельного теста может использовать экран, SRAM, лог или специальный порт: считывайте именно тот результат, который описан автором теста. Тест не считается пройденным только потому, что он не завис.</p>
-<h2 id="tests-smoke">Первый запуск локальной ROM</h2><p>В Studio нажмите <b>▶ Открыть и играть</b>, выберите разрешённый файл NES. Для игры с титульным экраном нажмите Enter (Start). Если звук заблокирован браузером, нажмите «Включить звук». Для воспроизводимой проверки в локальной копии проекта используйте:</p><pre><code>node tools/rom-smoke.mjs --demo 90
+<h2 id="tests-smoke">Первый запуск локальной ROM</h2><p>В Studio нажмите <b>▶ Открыть и играть</b>, выберите разрешённый файл NES. Для игры с титульным экраном нажмите Enter (Start). Если звук заблокирован браузером, нажмите «Включить звук». Для воспроизводимой проверки в локальной копии проекта используйте:</p><pre data-vga-code="auto"><code>node tools/rom-smoke.mjs --demo 90
 node tools/rom-smoke.mjs path/to/authorized.nes 600</code></pre><p>Этот smoke-тест использует то же ядро и путь кадра, посылает Start и Right в фиксированные моменты и выводит число кадров, максимум различных цветов в выборке, изменения кадров, пик звука и SHA-256 исходной ROM. Никакие байты ROM, кадры или звук не выгружаются. Изменение изображения и успешное число кадров — лишь наблюдение, а не доказательство правильности всех опкодов, прерываний, музыки или игровой логики.</p><div class="lab checklist"><h3>Личный чек-лист разработки</h3><p>Отмечайте только фактически выполненные вами группы. Это ручная отметка, а не автоматическая оценка текущей версии Studio.</p><label><input type="checkbox" data-test="header"> ROM: валидатор, отказы и границы</label><label><input type="checkbox" data-test="cpu"> CPU: инструкция, флаги, шина, циклы</label><label><input type="checkbox" data-test="ppu"> PPU: VBlank/NMI, тайлы, спрайты</label><label><input type="checkbox" data-test="mapper"> Mapper: банки, CHR, mirroring, IRQ</label><label><input type="checkbox" data-test="apu"> APU/DMA: статус, каналы, прерывания</label><label><input type="checkbox" data-test="hardware"> ESP32-S3: время кадра, звук и память</label><div class="output" id="testProgress" role="status"></div><button id="clearTests">Сбросить отметки</button></div>
 <div class="exercise"><h3>Практика 10</h3><p>Создайте тест для собственного дефекта и проверьте, что старая версия падает, а исправленная проходит. Добавьте тест в автоматическую проверку репозитория. Не удаляйте ранее пройденные сценарии.</p></div>
 <p class="source-list">Справочники: <a href="https://www.nesdev.org/wiki/Emulator_tests" target="_blank" rel="noopener">Каталог Emulator tests</a><a href="https://github.com/christopherpow/nes-test-roms" target="_blank" rel="noopener">Архив тестовых ROM (проверяйте условия каждого файла)</a></p>
@@ -213,13 +213,13 @@ node tools/rom-smoke.mjs path/to/authorized.nes 600</code></pre><p>Этот smok
 <h3>1. Нарисуй героя в Paint Studio</h3><ol><li><a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-explorer-graphics.vgalink.json" download>Скачай исходный графический пакет</a> (если файл открылся в новой вкладке, сохрани его как JSON).</li><li>Открой <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/" target="_blank" rel="noopener">Paint Studio</a> → VGA Link → выбери файл → «Прочитать файл» → «Импортировать совместимую версию». В Asset Manager/редакторе проверь два кадра героя, кристалл, сторожа, опасность, пять тайлов и две карты.</li><li>Измени цвет глаза или корпуса, не меняя размеры, количество и порядок кадров. Сохрани .vgaproject для последующего редактирования и новый .vgalink.json для передачи. Это важно: обновление ресурсов VGA Link 1.0 проверяет порядок и размеры.</li></ol>
 <h3>2. Построй мир и правила в Game Constructor</h3><ol><li>Открой <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/" target="_blank" rel="noopener">Game Constructor</a> → Game Engine Pro → «Робот-исследователь» или скачай <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-explorer.nesvga.json">готовый редактируемый проект</a> и открой его через «Открыть проект».</li><li>В меню нажми Enter, управляй A/D (или стрелками), прыжок W/Space. Собери кристалл на каждом уровне, перепрыгни опасности и доберись до выхода. Три жизни; P открывает паузу.</li><li>В редакторе уровней проверь: 0 в карте коллизий — свободно, 1 — твёрдая клетка. Размер тайла 16×16. Первый уровень 24×15, второй 28×15 клеток. Камера показывает часть большого мира.</li><li>Попробуй импортировать улучшенный графический пакет из Paint через VGA Link → «Обновить ресурсы без логики». Если число или размеры кадров изменены, не заменяй текущий проект вслепую. Сохрани резервную копию.</li></ol>
 <div class="diagram" aria-label="Физика робота в игровом тике"><div><b>Ввод</b> вправо / влево / прыжок</div><div><b>Физика</b> скорость, гравитация, коллизии</div><div><b>Кадр</b> мир, герой, HUD</div><div class="medium">↓ следующий игровой тик ↓</div><div class="wide"><b>Повторение до победы или поражения</b></div></div>
-<p>Прыжок начинается только на земле. В исходном проекте скорость = 3 пикселя за тик, начальная скорость прыжка = −12, гравитация = 1 пиксель/тик². Вниз скорость ограничена 8 пикселями/тик. Упрощённое объяснение (фрагмент, не самостоятельный скетч):</p><pre><code>if (input.jump &amp;&amp; grounded)
+<p>Прыжок начинается только на земле. В исходном проекте скорость = 3 пикселя за тик, начальная скорость прыжка = −12, гравитация = 1 пиксель/тик². Вниз скорость ограничена 8 пикселями/тик. Упрощённое объяснение (фрагмент, не самостоятельный скетч):</p><pre data-vga-code="auto"><code>if (input.jump &amp;&amp; grounded)
     vy = -12;
 vy = min(vy + 1, 8);
 // Затем движение по пикселям с проверкой коллизий.</code></pre>
 <p>В настоящем экспортированном движке открой game_engine.cpp, функцию step; параметры находятся в game_config.h. Графика отдельно в sprites.h, tiles.h и palette.h, карты в levels.h. Четыре авторские последовательности звуков (прыжок, кристалл, удар и завершение) в audio.h; фоновый музыкальный движок — будущий этап E08.</p>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
-<h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre><code>// Одна небольшая задача: начало прыжка.
+<h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
     if (!player.grounded) return;
 
@@ -230,7 +230,7 @@ void startJump(Player&amp; player) {
 <p>Ход разработки: <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/issues/1">E02 — Robot Explorer</a>. Аппаратный этап E03 пока не подтверждён.</p>
 <h2 id="native-pipeline">Путь от ROM к редактируемому проекту</h2><div class="diagram"><div class="wide"><b>Оригинальная / разрешённая ROM</b> статический анализ + выполнение</div><div><b>Logic</b> функции, RAM</div><div><b>Graphics</b> тайлы, карты</div><div><b>Sound</b> события APU</div><div class="medium">↓ авторская модель проекта ↓</div><div class="wide"><b>Native C++ runtime</b> уровни · объекты · коллизии · ввод · звук</div></div>
 <p>Сделайте состояние игрового мира явным. Не храните игровую координату только как безымянный адрес $0020; после исследования и авторской проверки дайте переменной имя. Статический дизассемблер не может гарантированно определить назначение всех данных, а трасса показывает только наблюдавшиеся пути. Захват карты экрана не равен восстановлению полного уровня; скрытые области, компрессия и правила игры требуют отдельной работы.</p>
-<pre><code>struct Player {
+<pre data-vga-code="auto"><code>struct Player {
     int16_t x, y;
     int16_t vx, vy;
 };
@@ -255,7 +255,7 @@ void draw(const GameState&amp; state, Video&amp; video);</code></pre>
 <p>Снимки кэшированной PPU не воспроизводят сложные растровые эффекты. Ненаблюдаемые ячейки неизвестны; различающиеся варианты могут означать анимацию или ошибку привязки. Прогон не определяет формат исходного уровня и не доказывает семантику объектов. <a href="docs/level-recovery-v016.md" target="_blank" rel="noopener">Руководство 0.16</a> · <a href="https://www.nesdev.org/wiki/PPU_scrolling" target="_blank" rel="noopener">PPU scrolling</a>.</p>
 <h2 id="structure-lab">Лаборатория: Game Structure Analyzer 0.17</h2>
 <p>Чтобы узнать, как хранится уровень, отделяйте чтение операндов данных от выборки инструкций. Сохраняйте PC, фактический CPU адрес, физическое PRG смещение и активный банковый контекст. Два прочитанных соседних байта могут быть указателем little endian, когда та же трасса содержит чтение его цели. Это гипотеза, а не доказанная таблица.</p>
-<pre><code>// Пример учебного формата: RLE (count, value), 0 — конец.
+<pre data-vga-code="auto"><code>// Пример учебного формата: RLE (count, value), 0 — конец.
 while (out &lt; size) {
     uint8_t count = readByte();
     uint8_t value = readByte();
@@ -267,7 +267,7 @@ return readByte() == 0;</code></pre>
 <p>Совпадающие последовательности доказывают только совпадение наблюдаемых байтов, а не уникальность формата или причинность. Некоторые игры используют замысловатые компрессоры, раздельные таблицы указателей, построчную загрузку или вывод сразу в PPU. <a href="docs/structure-v017.md" target="_blank" rel="noopener">Руководство 0.17</a>.</p>
 <h2 id="data-flow-lab">Лаборатория: Data Flow Analyzer 0.18</h2>
 <p>Поток данных — это граф зависимостей фактически вычисленных значений. Для каждого регистра, флага и записанного байта заведите версию. При LDA создайте связь от прочитанного значения к A, при ADC — от старого A, операнда и флага C. При STA свяжите запись с текущим A. Чтение из RAM возвращает последнюю наблюдаемую версию; зеркала RAM используют один адрес. Не выполняйте дополнительные чтения I/O.</p>
-<pre><code>// Учебная абстракция узлов, не реализация CPU.
+<pre data-vga-code="auto"><code>// Учебная абстракция узлов, не реализация CPU.
 a = node("LDA", actualA, {operand});
 a = node("ADC", actualA, {a, operand, carry});
 ram[effectiveAddress &amp; 0x7ff] = node("STA", actualWrite, {a});
@@ -276,7 +276,7 @@ ram[effectiveAddress &amp; 0x7ff] = node("STA", actualWrite, {a});
 <p>Граф ограничен наблюдаемыми инструкциями и сценариями. Неизвестные корни, прерывания и неподдержанные операции отмечаются; записи портов не равны готовым спрайтам или звуку. Срез — подсказка автору нативной логики, а не доказательство её эквивалентности. <a href="docs/data-flow-v018.md" target="_blank" rel="noopener">Руководство 0.18</a>.</p>
 <h2 id="control-flow-lab">Лаборатория: Control &amp; Address Flow 0.19</h2>
 <p>Адрес вычисления и прочитанное значение — разные вещи. Для косвенной адресации сохраняйте фактические чтения младшего и старшего байтов указателя, индекс перед исполнением и адрес итогового доступа. В нулевой странице старший байт после $FF читается из $00; для JMP ($02FF) старший байт берётся из $0200. Сверяйте вычисление с доступом ядра, не добавляйте чтений шины.</p>
-<pre><code>// Пример вычисления адреса (zp),Y по уже прочитанным байтам.
+<pre data-vga-code="auto"><code>// Пример вычисления адреса (zp),Y по уже прочитанным байтам.
 uint16_t base = uint16_t(lo) | (uint16_t(hi) &lt;&lt; 8);
 uint16_t effective = uint16_t(base + Y);
 // Отдельные зависимости: lo, hi, Y → effective; read → A.</code></pre>
@@ -284,7 +284,7 @@ uint16_t effective = uint16_t(base + Y);
 <p>Не всякий обратный переход означает доказанный цикл. Даже полностью наблюдаемый цикл может иметь другой результат при иных входах. В версии 0.19 проверка C++ ограничена строго распознанным копированием. <a href="docs/control-flow-v019.md" target="_blank" rel="noopener">Руководство 0.19</a> · <a href="https://www.nesdev.org/wiki/CPU_addressing_modes" target="_blank" rel="noopener">NESdev: режимы адресации</a> · <a href="https://www.nesdev.org/wiki/Errata" target="_blank" rel="noopener">NESdev: особенности CPU</a>.</p>
 <h2 id="native-translator-lab">Лаборатория: Native Logic Translator 0.20</h2>
 <p>При переносе игры на ESP32-S3 лучше заменять отдельные подтверждённые алгоритмы, а не переносить регистры CPU и цикл исполнения опкодов. В оригинальном Structure Lab декодер читает пары «число, значение», прекращает работу при нулевом числе, а каждый повтор записывает в RAM. Отдельно наблюдаются входы JSR/RTS: значения регистров, чтения RAM до записи и результаты. Это кандидаты параметров, а не полная сигнатура функции.</p>
-<pre><code>// Модель RLE после проверки размера потока и выхода.
+<pre data-vga-code="auto"><code>// Модель RLE после проверки размера потока и выхода.
 while (i &lt; src_size) {
     uint8_t count = src[i++];
     if (count == 0) break;
@@ -296,7 +296,7 @@ while (i &lt; src_size) {
 <p>IR ограничена двумя шаблонами. Проверка доказывает совпадение выхода на наблюдаемом входе в используемом ядре NES; не эквивалентность флагов, прерываний, регистров или всех возможных входов. Хост-тесты компилируют C++11 и сравнивают 396 выходных байтов; проверка VGA на плате ещё требуется. <a href="docs/native-translator-v020.md" target="_blank" rel="noopener">Руководство 0.20</a>.</p>
 <h2 id="native-pipeline-lab">Лаборатория: Native Level Pipeline 0.21</h2>
 <p>Отдельные доказанные алгоритмы можно сохранять в библиотеке проекта, а выходные байты превратить в игровые ресурсы. В новом оригинальном примере Structure Lab наблюдаются два декодера карт (192 + 192 байта) и таблицы из трёхбайтовых записей (6 + 9 байт). Функция читает первое поле записи, сравнивает его с $FF; если не конец, последовательно переносит три байта в RAM. Только при наблюдении всех чтений, записей и выхода шаблон считается подтверждённым.</p>
-<pre><code>// Формат учебной таблицы: X, Y, исходный ID; FF в первом поле — конец.
+<pre data-vga-code="auto"><code>// Формат учебной таблицы: X, Y, исходный ID; FF в первом поле — конец.
 const uint8_t objects[] = {3,9,1, 9,9,2, 0xFF};
 // Семантика ID — отдельное решение автора игры.
 </code></pre>
@@ -304,7 +304,7 @@ const uint8_t objects[] = {3,9,1, 9,9,2, 0xFF};
 <p>В ZIP входят материализованные карты, объекты и отдельный <code>native_kernels.h</code>. Стандартный движок использует готовые карты и не вызывает автоматически декодеры в ходе игры. Сравнение 120 состояний JS и C++ подтверждает работу стандартной логики на учебном проекте, но не заменяет проверку платы. <a href="docs/native-pipeline-v021.md" target="_blank" rel="noopener">Руководство 0.21</a>.</p>
 <h2 id="runtime-loader-lab">Лаборатория: Native Runtime Loader 0.22</h2>
 <p>В нативной игре не обязательно хранить все карты в распакованном виде. Flash содержит исходные потоки карты и коллизий; один набор буферов в RAM вмещает крупнейший уровень. Для смены сцены загрузчик проверяет длину, распаковывает тайлы и коллизии, восстанавливает авторские записи объектов и передаёт карту VGA TileMap. Никакой CPU 6502 на ESP32 в этой сборке нет.</p>
-<pre><code>const size_t maximumCells = 704;
+<pre data-vga-code="auto"><code>const size_t maximumCells = 704;
 // Two active buffers, independent of the sum of level sizes.
 uint8_t activeMap[maximumCells], activeCollision[maximumCells];
 // A count/value pair (4, 7) becomes 7, 7, 7, 7.</code></pre>
@@ -313,7 +313,7 @@ uint8_t activeMap[maximumCells], activeCollision[maximumCells];
 <p>Размеры данных не равны результату линковки: учитывайте дескрипторы, код, состояние игры, DMA, стек и видеобуферы (два 320×240 Indexed8 — 153600 B только для пикселей). Нужны реальные замеры на ESP32-S3; место выделения и доступность PSRAM зависят от конфигурации. Сторонний C++ шаблон пока экспортируется обычным способом.</p>
 <h2 id="object-engine-lab">Лаборатория: Native Object Engine 0.23</h2>
 <p>Нативный игровой объект состоит из определения (роль, стартовая клетка, спрайты, скорость) и изменяемого экземпляра (позиция, направление, состояние, вертикальная скорость, активность, таймер). Профиль поведения — отдельная таблица C++: патруль, ожидание, преследование, охрана с возвратом, прыжки. Это авторская модель, не автоматически восстановленная семантика любой функции 6502.</p>
-<pre><code>bool awake = alwaysActive ||
+<pre data-vga-code="auto"><code>bool awake = alwaysActive ||
     (actor.x + 12 &gt; cam.x - margin &amp;&amp; actor.x &lt; cam.x + 320 + margin
      &amp;&amp; actor.y + 14 &gt; cam.y - margin &amp;&amp; actor.y &lt; cam.y + 240 + margin);
 // Sleeping objects keep position and local timers; update only awake instances.
@@ -323,7 +323,7 @@ if (alive &amp;&amp; awake) updateBehavior();</code></pre>
 <p>Предельная ёмкость фиксированного массива — 64 экземпляра на сцену. Пробуждение не выделяет дополнительную память и не создаёт новых объектов. Профиль даёт 17 логических байтов на запись без выравнивания; фактические расходы RAM и Flash определяются сборкой. Простые режимы не выполняют поиск пути и не воссоздают произвольный исходный ИИ. Проверяйте поведение сравнением кадров/состояний, а целевую скорость — замером на ESP32-S3.</p>
 <h2 id="native-behavior">Как проверить поведение нативных объектов</h2>
 <p>Перенос игры — это не только извлечение графики и данных. Запустите исходный ROM и независимый C++-ориентированный движок с одинаковой последовательностью нажатий. Сопоставьте измеряемую RAM с координатами, скоростью, режимом и состоянием объекта; сравните после завершения каждого кадра.</p>
-<pre><code>expected = raw_RAM * scale + offset
+<pre data-vga-code="auto"><code>expected = raw_RAM * scale + offset
 delta = native_value - expected
 match = abs(delta) &lt;= tolerance</code></pre>
 <p>Проверка привязывается к SHA-256 ROM. Знаковые значения интерпретируются как дополнение до двух; u16le и s16le используют два соседних байта. Если объект из другого уровня, значение недоступно, а не равно нулю. CPU PC и PRG offset записи показывают наблюдаемую инструкцию, даже если записанный байт не изменился. RMW-инструкции могут совершать две записи.</p>
@@ -331,7 +331,7 @@ match = abs(delta) &lt;= tolerance</code></pre>
 <p>Равенство 1800 из 1800 значений в оригинальном примере доказывает только проверенный сценарий. Разные реализации могут иметь одинаковые наблюдения, а внутренние записи между кадрами не доказывают полную семантику функции. Нативная сборка на ESP32-S3 требует отдельной аппаратной проверки. <a href="docs/game-behavior-v024.md">Руководство Game Behavior Analyzer</a>.</p>
 <h2 id="native-fsm">Конечный автомат и восстановление состояний</h2>
 <p>У персонажа часто есть дискретное состояние: ожидание, ходьба, прыжок, действие. Это может быть байт RAM или несколько битов. State Machine Recovery читает значение после кадра NES; смена значения становится наблюдаемым ребром. Однако одинаковые значения не гарантируют одинаковый внутренний контекст программы.</p>
-<pre><code>state = (RAM_unsigned &amp; mask) &gt;&gt; shift
+<pre data-vga-code="auto"><code>state = (RAM_unsigned &amp; mask) &gt;&gt; shift
 condition = (buttons &amp; input_mask) == input_value
 // age: завершённые тики после входа в состояние
 // первый подходящий переход выигрывает</code></pre>
@@ -340,7 +340,7 @@ condition = (buttons &amp; input_mask) == input_value
 <p>Граф и C++ реализуют редактируемую гипотезу, а не декомпиляцию произвольной игры. Наблюдения после кадра могут пропустить промежуточные состояния. <a href="docs/game-fsm-v025.md">Руководство State Machine Recovery</a>.</p>
 <h2 id="native-actions">От автомата к действиям игрового объекта</h2>
 <p>Game Action Engine 0.26 добавляет адаптер между таблицей переходов и нативным движком. Каждый привязанный враг имеет собственное состояние, возраст, флаг входа и счётчик анимации. Общие правила не означают одну общую переменную состояния. Спящие за камерой объекты сохраняют состояние и возраст.</p>
-<pre><code>if (!entered) { entered = true; enter(state); }
+<pre data-vga-code="auto"><code>if (!entered) { entered = true; enter(state); }
 next = transition(state, input, age);
 if (next.value != state.value) {
     exit(state);
@@ -353,7 +353,7 @@ tick(state);</code></pre>
 <p>Восемь снарядов врага — отдельный пул; движение проверяется попиксельно с учётом стен. Spawn лишь активирует/возвращает заранее объявленный необязательный объект, а не создаёт произвольное число объектов. <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/game-actions-v026.md">Документация Game Action Engine.</a></p>
 <h2 id="native-entities">Библиотека игровых сущностей: тип и экземпляр</h2>
 <p>Game Entity System 0.27 отделяет свойства типа от независимого состояния каждого экземпляра. Один Crystal_Guard задаёт графику, профиль AI, начальный HP, контактный урон, награду и собственный конечный автомат. Координаты объектов и обязательность предметов остаются в сцене.</p>
-<pre><code>// Данные типа (Flash), изменяемое состояние экземпляра (RAM).
+<pre data-vga-code="auto"><code>// Данные типа (Flash), изменяемое состояние экземпляра (RAM).
 struct Type { uint8_t hp, touch; uint16_t points; };
 struct ActorState { uint8_t hp; uint16_t state, age; };
 actor.hp = type.hp;
@@ -365,7 +365,7 @@ if (!actor.hp) { onDeath(); award(type.points); }</code></pre>
 <p>Шаблон остаётся авторской моделью. Он не восстанавливает автоматически классы и здоровье из любой ROM. Роли coin/hazard/trigger имеют стандартные механики; индивидуальные FSM пока только у профилированных врагов. <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/game-entities-v027.md">Руководство Game Entity System.</a></p>
 <h2 id="native-events">Автономное поведение и события сцены</h2>
 <p>Game Event System 0.28 добавляет переходы FSM, которые зависят от окружения, а не от кнопок игрока. Датчики near/far сравнивают абсолютные разности X/Y, wallAhead проверяет ближайший пиксель в направлении движения, grounded/airborne — состояние опоры, hit — попадание, lowHp — здоровье, elapsed — возраст состояния. Порядок таблицы важен: первый подходящий датчик побеждает, затем при отсутствии перехода проверяется обычный FSM.</p>
-<pre><code>// Переход по датчику: вычисляется только у активного актёра.
+<pre data-vga-code="auto"><code>// Переход по датчику: вычисляется только у активного актёра.
 if (state == Guard &amp;&amp; dx &lt;= 96 &amp;&amp; dy &lt;= 96) {
     state = Chase;
     age = 0;
@@ -375,7 +375,7 @@ if (state == Guard &amp;&amp; dx &lt;= 96 &amp;&amp; dy &lt;= 96) {
 <p>Все события относятся к текущей сцене и сбрасываются при её перезапуске. Близость не означает прямую видимость через стены. Это авторская модель, а не автоматическое извлечение всей логики из ROM. <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/game-events-v028.md">Руководство Game Event System.</a></p>
 <h2 id="native-inventory">Инвентарь и контрольные точки нативной игры</h2>
 <p>Game Inventory System 0.29 хранит до 32 типов предметов с постоянными ID и ограничениями стека. Объект coin может передать предмет в инвентарь, не исчезая при переполнении. Ключи открывают связанные двери при попытке пройти: замок может потребовать и расходовать несколько ключей. После разблокировки дверь остаётся открыта; обычное правило не может обойти замок или закрыть его.</p>
-<pre><code>// Упрощённая модель инвентаря.
+<pre data-vga-code="auto"><code>// Упрощённая модель инвентаря.
 if (bag[keyId] &gt;= requiredKeys &amp;&amp; playerTouchesDoor) {
     if (consume) bag[keyId] -= requiredKeys;
     unlocked[doorId] = true;
@@ -387,7 +387,7 @@ if (bag[keyId] &gt;= requiredKeys &amp;&amp; playerTouchesDoor) {
 <p>Файл содержит заголовок NVI1, идентификатор игровой конфигурации (FNV-1a) и контрольную сумму. Это проверка совместимости и случайного повреждения, а не шифрование или защита от подделки. Данные другой версии игры отклоняются. Host-тесты проверяют байты и логику, но не физическую флеш-память. <a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/game-inventory-v029.md">Руководство Game Inventory System.</a></p>
 <h2 id="native-world-graph">Граф мира: комнаты и порталы (0.30)</h2>
 <p>Игровой мир — ориентированный граф: узел хранит карту и размещённые объекты, ребро описывает клетку портала, целевую комнату и координаты прибытия. Обратная связь — отдельное ребро; переход в ту же комнату возможен. Условие проверяется после обработки столкновений и событий текущего тика: предмет, флаг, выполненные цели или свободный переход. FINISH — специальная цель, не индекс массива.</p>
-<pre><code>if (overlap(player, portal) &amp;&amp; allowed(portal)) {
+<pre data-vga-code="auto"><code>if (overlap(player, portal) &amp;&amp; allowed(portal)) {
     consumeOptionalItem(portal);
     rememberRoom();
     resetActorsInDestination();
@@ -400,7 +400,7 @@ if (bag[keyId] &gt;= requiredKeys &amp;&amp; playerTouchesDoor) {
 <p class="source-list"><a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/world-scene-graph-v030.md" target="_blank" rel="noopener">Схема, формат и тесты</a></p>
 <h2 id="native-npc-quest">NPC, диалоги и квесты (0.31)</h2>
 <p>NPC — статический персонаж с координатами, спрайтом и ID первого узла диалога. При нажатии T рядом с персонажем игровой цикл входит в режим разговора: физика, враги и таймеры приостановлены, обрабатываются только выбор ответа и закрытие диалога. Узел содержит реплику и до четырёх вариантов. Каждый вариант определяет условие, действие и следующий узел или завершение разговора.</p>
-<pre><code>enum QuestState { NOT_STARTED, ACTIVE, COMPLETED };
+<pre data-vga-code="auto"><code>enum QuestState { NOT_STARTED, ACTIVE, COMPLETED };
 if (questState[id] == ACTIVE &amp;&amp; hasRequiredItem() &amp;&amp; rewardFits()) {
     consumeRequiredItemIfConfigured();
     grantReward();
@@ -413,7 +413,7 @@ if (questState[id] == ACTIVE &amp;&amp; hasRequiredItem() &amp;&amp; rewardFits(
 <p class="source-list"><a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/npc-quest-system-v031.md" target="_blank" rel="noopener">Схема, тестирование и экспорт</a></p>
 <h2 id="native-cutscene">Временная шкала и сюжетные сцены (0.32)</h2>
 <p>В нативной игре заставка — это последовательность авторских ключей, а не исполняемая ROM. При входе на уровень запускается отдельный счётчик 60 Гц: игровой таймер, физика и ИИ остановлены. Камера и декоративный актёр интерполируют координаты между ключами, номер кадра определяется целочисленным делением на период. Звук и присваивание V0–V7 выполняются только в тике ключа.</p>
-<pre><code>int lerp(int a, int b, int t, int span) {
+<pre data-vga-code="auto"><code>int lerp(int a, int b, int t, int span) {
     return a + int32_t(b - a) * t / span; // span &gt; 0
 }
 if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
@@ -423,7 +423,7 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <p>На одной дорожке нельзя создать два ключа в одном тике. Реплики (ASCII до 108 символов) и позы действуют до следующего ключа. Координаты заставки никак не влияют на коллизию; возврат камеры и управление игроком происходят после окончания. Состояние заставки не входит в сохранение: стартовый checkpoint повторяет её, поздний — сразу возобновляет игру. Нативный экспорт хранит таблицы <code>cutscenes.h</code> и <code>animations.h</code>. Проверьте синхронизацию звука и скорость VGA на реальной плате.</p>
 <div class="exercise"><h3>Лаборатория: Original Beacon Courier</h3><p>Откройте Cutscene &amp; Animation Studio, загрузите пример. Передвиньте курсор к тику 30: камера X=48, спрайт #8. Измените реплику на тике 60, проиграйте сцену, затем откройте Game Engine Pro. До завершения 240 тиков положение игрока не меняется, после этого управление возвращается; V0=1. На втором уровне запустится отдельная заставка.</p></div>
 <p class="source-list"><a href="https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/cutscene-animation-v032.md" target="_blank" rel="noopener">Схема временной шкалы, ограничения и экспорт</a></p>
-<h2 id="native-gui">Интерфейс игры и растровый шрифт</h2><p>Разделите состояние игры и состояние меню. Пока активен экран Title, Pause или Inventory, игровой tick не изменяется. Выбор уровня создаёт начальное состояние со сброшенными очками и прогрессом; выход из паузы не вызывает reset.</p><pre><code>if (ui.screen == Game) {
+<h2 id="native-gui">Интерфейс игры и растровый шрифт</h2><p>Разделите состояние игры и состояние меню. Пока активен экран Title, Pause или Inventory, игровой tick не изменяется. Выбор уровня создаёт начальное состояние со сброшенными очками и прогрессом; выход из паузы не вызывает reset.</p><pre data-vga-code="auto"><code>if (ui.screen == Game) {
     step(state, input);
     if (state.won) guiOpen(ui, GuiWin);
 } else {
@@ -436,4 +436,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="code-editor.js?v=1"></script></body></html>

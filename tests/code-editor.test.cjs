@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict');
+const E=require('../code-editor.js');
+const s='uint8_t x = 1; // comment\nif(x<2) f("<script>");';
+const color=E.highlight(s,'cpp');
+for(const type of ['type','number','comment','keyword','function','string'])assert.ok(color.includes('vce-'+type));
+assert.ok(!color.includes('<script>'));assert.ok(color.includes('&lt;script&gt;'));
+assert.match(E.highlight('{"foo": true}','json'),/vce-key/);
+assert.match(E.highlight('LDA $20 ; foo','asm'),/vce-keyword/);
+assert.match(E.highlight('30 RIGHT+A','script'),/vce-keyword/);
+assert.equal(E.lineCount('a\nb\n'),3);assert.equal(E.lineCount(''),1);
+assert.ok(!E.highlight('<img src=x onerror=alert(1)>','cpp').includes('<img'));
+assert.ok(E.highlight('x'.repeat(250001),'cpp').length===250001);
+console.log('PASS code syntax, line counts, plain-text escaping and large input fallback');
