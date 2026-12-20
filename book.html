@@ -218,6 +218,89 @@ node tools/rom-smoke.mjs path/to/authorized.nes 600</code></pre><p>Этот smok
 vy = min(vy + 1, 8);
 // Затем движение по пикселям с проверкой коллизий.</code></pre>
 <p>В настоящем экспортированном движке открой game_engine.cpp, функцию step; параметры находятся в game_config.h. Графика отдельно в sprites.h, tiles.h и palette.h, карты в levels.h. Четыре авторские последовательности звуков (прыжок, кристалл, удар и завершение) в audio.h; фоновый музыкальный движок — будущий этап E08.</p>
+<h2 id="robot-jump-lab">Лаборатория: почему робот прыгает?</h2>
+<p>Представь, что ноги робота — пружина. Нажатие даёт толчок вверх, а гравитация каждый тик замедляет подъём и затем тянет вниз. В экранных координатах вверх — минус, вниз — плюс. Здесь мы считаем высоту относительно пола, поэтому y = 0 на земле.</p>
+<div class="lab robot-jump-lab">
+  <div class="robot-jump-stage" role="img" aria-label="Робот прыгает над ровной площадкой">
+    <span class="robot-jump-axis">↑ вверх (−y)</span>
+    <div id="robotJumpSprite" class="robot-jump-sprite"></div>
+    <div class="robot-jump-floor">пол · y = 0</div>
+  </div>
+  <div class="robot-jump-controls">
+    <label for="robotJumpSpeed">Сила прыжка: <output id="robotJumpSpeedValue">12</output> px/тик</label>
+    <input id="robotJumpSpeed" type="range" min="4" max="14" value="12" step="1">
+    <label for="robotGravity">Гравитация: <output id="robotGravityValue">1</output> px/тик²</label>
+    <input id="robotGravity" type="range" min="1" max="3" value="1" step="1">
+    <div class="robot-jump-buttons">
+      <button id="robotJumpStep" type="button">Один тик</button>
+      <button id="robotJumpRun" type="button">Прыжок</button>
+      <button id="robotJumpPause" type="button" disabled>Пауза</button>
+      <button id="robotJumpReset" type="button">Сброс</button>
+    </div>
+    <p id="robotJumpState" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<p>Сначала нажми «Один тик»: скорость станет −11, робот поднимется на 11 пикселей. Нажимай дальше или выбери «Прыжок». При исходных параметрах максимальная высота — 66 пикселей, посадка — на 24-м тике. Увеличь гравитацию до 2: предскажи, будет ли прыжок выше или ниже.</p>
+<p>Это модель вертикального движения на ровном полу, без стен и врагов. Порядок вычислений и параметры совпадают с движком Robot Explorer в стартовой точке первого мира; в полной игре коллизии проверяются по каждому пикселю. Для удобства наблюдения лаборатория показывает один тик за 100 мс, а не с игровой частотой.</p>
+<h3>Полная программа Arduino для ESP32-S3: прыжок через Serial</h3>
+<p>Скетч не требует VGA или подключения кнопок. Открой Arduino IDE, выбери свою ESP32-S3, загрузи скетч и открой Serial Monitor (115200). Четыре числа: тик, y, скорость, признак земли (1 или 0). Изменяй константы JUMP_SPEED и GRAVITY, как ползунки в книге. <a href="examples/robot_jump/robot_jump.ino" download>Скачать robot_jump.ino</a>. Хост-тест проверяет вычисления; сборка для конкретной платы и запуск ещё не подтверждены.</p>
+<pre data-vga-code="cpp"><code>// Робот-исследователь: прыжок на ровном полу.
+// Самостоятельный Arduino-скетч: результат в Serial Monitor, 115200 baud.
+// VGA, ROM, внешняя библиотека и назначение GPIO не нужны.
+
+constexpr int JUMP_SPEED = 12;  // пикселей за тик
+constexpr int GRAVITY = 1;      // пикселей за тик в квадрате
+constexpr int MAX_FALL = 8;     // пикселей за тик
+
+struct Robot {
+    int tick = 0;
+    int y = 0;
+    int velocityY = 0;
+    bool grounded = true;
+};
+
+void step(Robot&amp; robot, bool jumpPressed) {
+    if (jumpPressed &amp;&amp; robot.grounded) {
+        robot.velocityY = -JUMP_SPEED;
+    }
+
+    robot.velocityY += GRAVITY;
+    if (robot.velocityY &gt; MAX_FALL) {
+        robot.velocityY = MAX_FALL;
+    }
+
+    // Пол находится в y=0. Выше пола координата отрицательная.
+    robot.y += robot.velocityY;
+    if (robot.y &gt; 0) {
+        robot.y = 0;
+        robot.velocityY = 0;
+    }
+    robot.grounded = (robot.y == 0);
+    ++robot.tick;
+}
+
+void setup() {
+    Serial.begin(115200);
+    delay(1000);
+    Robot robot;
+    do {
+        step(robot, robot.tick == 0);
+        Serial.print(robot.tick);
+        Serial.print(',');
+        Serial.print(robot.y);
+        Serial.print(',');
+        Serial.print(robot.velocityY);
+        Serial.print(',');
+        Serial.println(robot.grounded ? 1 : 0);
+        delay(100);
+    } while (!robot.grounded);
+}
+
+void loop() {
+    // Один прыжок. Нажми Reset на плате для повторения.
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Найди настройки скорости, прыжка и гравитации в <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> (Game Engine Pro → Робот-исследователь). Попробуй гравитацию 2 и силу прыжка 12, проверь обе карты. Измени цвет робота в <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/">Paint Studio</a> и сохрани собственную версию. Верни настройки, если робот перестал перепрыгивать препятствия.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -436,4 +519,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
