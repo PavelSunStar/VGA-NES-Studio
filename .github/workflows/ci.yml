@@ -22,6 +22,7 @@ jobs:
       - run: node tests/book.test.cjs
       - run: node tests/robot-jump.test.cjs
       - run: node tests/robot-collision.test.cjs
+      - run: node tests/robot-animation.test.cjs
       - run: node tests/control-flow-ui.test.mjs
       - run: node tests/control-flow.test.mjs
       - run: node tests/core.test.cjs

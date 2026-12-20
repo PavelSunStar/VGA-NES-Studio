@@ -438,6 +438,88 @@ void loop() {
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Поменяй ступеньку в Game Constructor: выдели одну клетку карты коллизий и сравни поведение до и после. Сохрани отдельный учебный проект; исходные два мира не изменяй.</p></div>
+<h2 id="robot-animation-lab">Лаборатория: как оживить робота?</h2>
+<p>Мультфильм — это множество картинок, которые быстро сменяют друг друга. В игре мы выбираем не только следующий кадр, но и нужное действие: стоять, идти, подниматься, падать или показать урон. У робота пять состояний. Урон имеет самый высокий приоритет, затем прыжок и падение, затем движение на земле.</p>
+<div class="lab animation-lab">
+  <div class="animation-stage"><canvas id="animPreview" width="12" height="14" role="img" aria-label="Пиксельный робот"></canvas></div>
+  <div class="animation-controls">
+    <label for="animState">Состояние</label>
+    <select id="animState"><option value="idle">Покой</option><option value="walk">Ходьба</option><option value="jump">Прыжок</option><option value="fall">Падение</option><option value="hurt">Урон</option></select>
+    <label for="animPeriod">Тиков на кадр: <output id="animPeriodValue">8</output></label>
+    <input id="animPeriod" type="range" min="1" max="16" value="8">
+    <div class="robot-jump-buttons"><button id="animStep" type="button">Один тик</button><button id="animRun" type="button">Запустить</button><button id="animPause" type="button" disabled>Пауза</button><button id="animReset" type="button">Сброс</button></div>
+    <p id="animInfo" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<p>Выбери ходьбу, нажми «Запустить». Кадры #5 и #6 поочерёдно меняются через восемь тиков. В остальных состояниях пока один кадр. Измени скорость смены картинок: координаты и физика героя не должны измениться. В лаборатории сигналы состояния задаются вручную; в настоящей игре они берутся из физики и событий. Урон показывает красный кадр 12 игровых тиков, но не делает робота неуязвимым.</p>
+<p>Полная анимированная версия двух миров: <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-explorer-animation.nesvga.json">скачать проект</a>. В Game Constructor нажми «Робот · анимация», открой «Анимация состояний игрока» и укажи для каждого действия первый спрайт и число последовательных кадров. В Paint Studio открой <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-explorer-animation.vgalink.json">пакет VGA Link</a>, измени кадры, сохрани размеры, порядок и количество, затем передай графику обратно в Game. Исходный прототип остаётся доступен.</p>
+<h3>Полная программа Arduino: выбор кадра</h3>
+<p>Программа выводит номера кадров в Serial Monitor (115200), чтобы проверить алгоритм без дисплея. <a href="examples/robot_animation/robot_animation.ino" download>Скачать robot_animation.ino</a>. Для VGA используй полный экспорт Game Constructor.</p>
+<pre data-vga-code="cpp"><code>// Робот-исследователь: выбор кадра по состоянию.
+// ESP32-S3, Serial Monitor 115200. Без дисплея, ROM и GPIO.
+enum Pose { Idle, Walk, Jump, Fall, Hurt };
+
+struct Player {
+    bool grounded;
+    bool moving;
+    int velocityY;
+    bool hurt;
+};
+
+struct Clip {
+    int firstFrame;
+    int frameCount;
+};
+
+const Clip clips[] = {
+    {0, 1}, // покой
+    {5, 2}, // ходьба
+    {7, 1}, // прыжок
+    {8, 1}, // падение
+    {9, 1}  // урон
+};
+
+Pose choosePose(const Player&amp; player) {
+    if (player.hurt) {
+        return Hurt;
+    }
+    if (!player.grounded) {
+        return player.velocityY &lt; 0 ? Jump : Fall;
+    }
+    return player.moving ? Walk : Idle;
+}
+
+int chooseFrame(const Player&amp; player, int tick, int period) {
+    const Clip&amp; clip = clips[choosePose(player)];
+    return clip.firstFrame + (tick / period) % clip.frameCount;
+}
+
+void setup() {
+    Serial.begin(115200);
+    delay(1000);
+    const Player examples[] = {
+        {true, false, 0, false},
+        {true, true, 0, false},
+        {false, true, -5, false},
+        {false, true, 5, false},
+        {false, true, 5, true}
+    };
+    for (int i = 0; i &lt; 5; i++) {
+        for (int tick = 0; tick &lt; 16; tick++) {
+            Serial.print(i);
+            Serial.print(',');
+            Serial.print(tick);
+            Serial.print(',');
+            Serial.println(chooseFrame(examples[i], tick, 8));
+        }
+    }
+}
+
+void loop() {
+    // Нажми Reset, чтобы повторить эксперимент.
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Нарисуй свой кадр падения, сделай ходьбу медленнее и проверь прыжок и повреждение в настоящей игре.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -656,4 +738,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>

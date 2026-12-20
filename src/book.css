@@ -31,3 +31,11 @@
 .collision-controls input[type=range] { width:100%; padding:0; accent-color:var(--accent); }
 #collisionState { font:13px/1.6 ui-monospace,monospace; margin:4px 0; overflow-wrap:anywhere; }
 @media(max-width:650px) { .collision-lab { grid-template-columns:1fr; } }
+
+.animation-lab {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;padding:16px;}
+.animation-stage {display:grid;place-items:center;min-height:180px;background:#172b3b;border:1px solid var(--edge);border-radius:8px;}
+.animation-stage canvas {width:120px;height:140px;image-rendering:pixelated;max-width:100%;object-fit:contain;}
+.animation-controls {display:grid;gap:7px;align-content:start;}
+.animation-controls input[type=range]{width:100%;accent-color:var(--accent);padding:0;}
+#animInfo{font:13px/1.6 ui-monospace,monospace;}
+@media(max-width:650px){.animation-lab{grid-template-columns:1fr;}}
