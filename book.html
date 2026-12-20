@@ -520,6 +520,102 @@ void loop() {
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Нарисуй свой кадр падения, сделай ходьбу медленнее и проверь прыжок и повреждение в настоящей игре.</p></div>
+<h2 id="robot-guard-lab">Лаборатория: как охранник принимает решения?</h2>
+<p>Противник — это тоже персонаж с координатами и правилами. Представь маленького робота-охранника: когда никого нет рядом, он ходит по маршруту; когда исследователь приблизится, бежит за ним; если исследователь уйдёт, охранник возвращается в пределы маршрута. Это простые правила, а не нейросеть.</p>
+<div class="lab">
+  <canvas id="guardCanvas" width="256" height="64" role="img" aria-label="Робот и охранник, стена, обрыв и зона обнаружения" style="width:100%;max-width:768px;image-rendering:pixelated;border:1px solid #456"></canvas>
+  <p>Бирюзовая линия — маршрут патруля; жёлтая область — радиус реакции. Положение исследователя задаём вручную, чтобы изучать только противника.</p>
+  <label for="guardTarget">Цель, x: <output id="guardTargetValue">20</output></label>
+  <input id="guardTarget" type="range" min="0" max="244" value="20">
+  <label for="guardRadius">Радиус реакции, px: <output id="guardRadiusValue">48</output></label>
+  <input id="guardRadius" type="range" min="16" max="128" value="48">
+  <label for="guardSpeed">Скорость, px/тик</label>
+  <select id="guardSpeed"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+  <div class="robot-jump-buttons"><button id="guardStep" type="button">Один тик</button><button id="guardRun" type="button">Запустить</button><button id="guardPause" type="button" disabled>Пауза</button><button id="guardReset" type="button">Сброс</button></div>
+  <p id="guardInfo" role="status" aria-live="polite"></p>
+</div>
+<ol><li>Оставь исследователя у левого края, нажми «Запустить». Охранник меняет направление в пределах маршрута.</li><li>Перенеси цель ближе (например, x = 150). Охранник преследует её; если достигнет цели, остановится.</li><li>Увеличь радиус, поставь цель за обрывом (x = 220). Охранник остановится у края, потому что следующий пиксель лишит его опоры. Перенеси цель обратно влево — при малом радиусе охранник вернётся в маршрут.</li></ol>
+<p>На самом деле движок проверяет близость по обеим координатам: |dx| и |dy| не больше радиуса. Это прямоугольная зона, не луч зрения: стены не скрывают игрока. Учебная модель оставляет y постоянным, исключает прыжки и контактный урон; карта и горизонтальные границы соответствуют учебной комнате. Поза движения определяется фактическим изменением координаты, а не намерением идти.</p>
+<p>В <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> нажми «Робот · охранник» или <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-guard-room.nesvga.json">скачай комнату</a>. Собери кристалл, перепрыгни стену, охранника и яму. В Native Object Engine можно сменить режим, радиус, скорость и кадры. <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-guard-room.vgalink.json">Графика комнаты для Paint Studio</a>: два новых кадра ног охранника (#10 и #11). Измени их, не меняя индексы, и передай обратно через VGA Link.</p>
+<h3>Полная программа Arduino: три решения охранника</h3>
+<p>Открой <a href="examples/robot_guard/robot_guard.ino" download>robot_guard.ino</a> и Serial Monitor (115200). Каждая строка — один тик: координата, режим (0 — патруль, 1 — преследование, 2 — возврат) и номер кадра. Для VGA экспортируй комнату из конструктора.</p>
+<pre data-vga-code="cpp"><code>// Робот-исследователь: охранник на горизонтальной площадке.
+// ESP32-S3, Serial Monitor 115200. Без дисплея и дополнительных GPIO.
+#include &lt;Arduino.h&gt;
+
+enum Phase { Patrol, Chase, Return };
+
+struct Guard {
+    int x = 114;
+    int direction = 1;
+    unsigned tick = 0;
+    int pose = 0;
+    unsigned poseTick = 0;
+    Phase phase = Patrol;
+    bool blocked = false;
+};
+
+void stepGuard(Guard&amp; guard, int targetX, int radius, int speed) {
+    const int home = 114;
+    const int patrolMin = home - 32;
+    const int patrolMax = home + 32;
+
+    const bool close = abs(targetX - guard.x) &lt;= radius;
+    const bool outside = guard.x &lt; patrolMin || guard.x &gt; patrolMax;
+    guard.phase = close ? Chase : outside ? Return : Patrol;
+    const bool follow = guard.phase != Patrol;
+    const int target = close ? targetX : home;
+    const int oldX = guard.x;
+    guard.blocked = false;
+
+    if (follow &amp;&amp; guard.x != target) {
+        guard.direction = target &gt; guard.x ? 1 : -1;
+    }
+
+    if (!follow || guard.x != target) {
+        for (int i = 0; i &lt; speed; i++) {
+            const int next = guard.x + guard.direction;
+            const bool routeEnd = !follow &amp;&amp;
+                (next &lt; patrolMin || next &gt; patrolMax);
+            const bool overshoot = follow &amp;&amp;
+                (guard.direction &gt; 0 ? next &gt; target : next &lt; target);
+            // Хитбокс не может войти в стену или потерять опору.
+            const bool wallOrEdge = next &lt; 64 || next &gt;= 176;
+
+            if (routeEnd || overshoot || wallOrEdge) {
+                guard.direction = -guard.direction;
+                guard.blocked = true;
+                break;
+            }
+            guard.x = next;
+        }
+    }
+
+    const int pose = guard.x != oldX ? 1 : 0;
+    guard.poseTick = pose == guard.pose ? guard.poseTick + 1 : 0;
+    guard.pose = pose;
+    guard.tick++;
+}
+
+int guardFrame(const Guard&amp; guard) {
+    return guard.pose == 1 ? 10 + (guard.poseTick / 6) % 2 : 3;
+}
+
+void setup() {
+    Serial.begin(115200);
+    Guard guard;
+    for (int i = 0; i &lt; 180; i++) {
+        const int target = i &lt; 40 ? 20 : i &lt; 110 ? 180 : 20;
+        stepGuard(guard, target, 64, 1);
+        Serial.printf(&quot;tick=%u x=%d phase=%d frame=%d\n&quot;,
+            guard.tick, guard.x, int(guard.phase), guardFrame(guard));
+    }
+}
+
+void loop() {
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Проверь, как скорость меняет время преследования, а радиус — момент обнаружения. Попробуй сделать в конструкторе второго охранника с другим радиусом, подбери ему собственный цвет в Paint Studio и сохрани новый проект.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -738,4 +834,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
