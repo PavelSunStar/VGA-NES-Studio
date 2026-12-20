@@ -18,3 +18,16 @@
 .robot-jump-buttons button { padding:6px 9px; }
 #robotJumpState { font:13px/1.6 ui-monospace,monospace; margin:4px 0; }
 @media(max-width:650px) { .robot-jump-lab { grid-template-columns:1fr; } }
+
+/* Комната 12×10: тайловая сетка и хитбокс в масштабе. */
+.collision-lab { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:16px; padding:16px; }
+.collision-stage { position:relative; display:grid; grid-template-columns:repeat(12,1fr); grid-template-rows:repeat(10,1fr); width:100%; aspect-ratio:12/10; align-self:start; background:#162b3c; overflow:hidden; }
+.collision-stage > span { border:1px solid rgba(110,162,183,.12); }
+.collision-solid { background:linear-gradient(180deg,#66aa82 0 15%,#315f4d 15% 100%); }
+.collision-robot { position:absolute; width:6.25%; height:8.75%; z-index:1; }
+.collision-outline { outline:1px solid #fcdf81; }
+.collision-outline.collision-blocked { outline:2px solid #ff9858; }
+.collision-controls { display:grid; gap:7px; align-content:start; }
+.collision-controls input[type=range] { width:100%; padding:0; accent-color:var(--accent); }
+#collisionState { font:13px/1.6 ui-monospace,monospace; margin:4px 0; overflow-wrap:anywhere; }
+@media(max-width:650px) { .collision-lab { grid-template-columns:1fr; } }

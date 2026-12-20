@@ -301,6 +301,143 @@ void loop() {
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Найди настройки скорости, прыжка и гравитации в <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> (Game Engine Pro → Робот-исследователь). Попробуй гравитацию 2 и силу прыжка 12, проверь обе карты. Измени цвет робота в <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/">Paint Studio</a> и сохрани собственную версию. Верни настройки, если робот перестал перепрыгивать препятствия.</p></div>
+<h2 id="robot-collision-lab">Лаборатория: почему робот не проходит сквозь стену?</h2>
+<p>Представь, что мир — стол из квадратных кубиков. Каждый тайл имеет размер 16 × 16 пикселей. Робот занимает прямоугольник 12 × 14 пикселей: это его хитбокс. Прежде чем сдвинуть героя, игра спрашивает: новая позиция свободна? Если нет — останавливается.</p>
+<div class="lab collision-lab">
+  <div id="collisionStage" class="collision-stage" role="img" aria-label="Учебная комната: пол, ступенька и высокая платформа">
+    <div id="collisionRobot" class="collision-robot collision-outline"></div>
+  </div>
+  <div class="collision-controls">
+    <label for="collisionDirection">Движение</label>
+    <select id="collisionDirection"><option value="0">Стоять</option><option value="-1">← Влево</option><option value="1">Вправо →</option></select>
+    <label for="collisionSpeed">Скорость: <output id="collisionSpeedValue">3</output> px/тик</label>
+    <input id="collisionSpeed" type="range" min="1" max="8" value="3">
+    <label><input id="collisionJump" type="checkbox"> Прыгнуть на следующем тике</label>
+    <label><input id="collisionHitbox" type="checkbox" checked> Показать хитбокс</label>
+    <div class="robot-jump-buttons"><button id="collisionStep" type="button">Один тик</button><button id="collisionRun" type="button">Запустить</button><button id="collisionPause" type="button" disabled>Пауза</button><button id="collisionReset" type="button">Сброс</button></div>
+    <p id="collisionState" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<ol><li>Выбери «Вправо» и запусти движение. Робот упрётся в ступеньку. Почему x остановился, хотя движение включено?</li><li>Отметь прыжок: попробуй перепрыгнуть ступеньку, остановись на платформе. Оранжевый контур означает боковое столкновение или удар головой.</li><li>Попробуй увеличить скорость до 8. Герой всё равно не должен пройти сквозь стену: каждый пиксель проверяется отдельно.</li><li>Подойди под высокую платформу и прыгни: потолок обнуляет скорость по Y. Спрыгни с края — гравитация снова потянет вниз.</li></ol>
+<p>При проверке координат последняя занятая точка — x + ширина − 1, а не x + ширина. Поэтому касание границы тайла не равно проникновению в стену. Движок проверяет сначала X, потом Y. В этой модели все платформы твёрдые с обеих сторон, нет врагов, бонусов, выхода или ям. В полной игре отдельные правила обрабатывают жизнь, кристаллы и победу.</p>
+<p>Та же комната доступна как <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-collision-room.nesvga.json">редактируемый проект</a> для Game Constructor: открой файл, собери кристалл на платформе и доберись до выхода. Графика оригинального Robot Explorer сохраняется; игровая версия добавляет кристалл и выход. Передай проект в Paint Studio через VGA Link или скачай <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-collision-room.vgalink.json">графический пакет учебной комнаты</a> и нарисуй свой вариант ступеньки.</p>
+<h3>Полная программа Arduino: коллизии через Serial</h3>
+<p>Скетч повторяет тестовый маршрут: 22 тика вправо, прыжок, движение и остановка. В Serial Monitor (115200) выводятся тик, x, y, скорость Y, опора, боковой и вертикальный контакт (−1 / 0 / +1). Это самостоятельная программа физики без VGA, не полный игровой экспорт. <a href="examples/robot_collision/robot_collision.ino" download>Скачать robot_collision.ino</a>.</p>
+<pre data-vga-code="cpp"><code>// Робот-исследователь: учебная комната коллизий.
+// Arduino IDE / ESP32-S3. Serial Monitor 115200. Без VGA, ROM и GPIO.
+constexpr int TILE = 16;
+constexpr int WIDTH = 12;
+constexpr int HEIGHT = 14;
+constexpr int COLS = 12;
+constexpr int ROWS = 10;
+const char room[ROWS][COLS + 1] = {
+    "............",
+    "............",
+    "............",
+    "............",
+    "............",
+    "............",
+    ".......###..",
+    "............",
+    ".....#......",
+    "############"
+};
+
+struct Robot {
+    int x = 18;
+    int y = 130;
+    int vy = 0;
+    bool grounded = true;
+    int tick = 0;
+    int hitX = 0;
+    int hitY = 0;
+};
+
+bool solid(int x, int y) {
+    if (x &lt; 0 || y &lt; 0 || x + WIDTH &gt; COLS * TILE) {
+        return true;
+    }
+
+    for (int row = y / TILE; row &lt; ROWS &amp;&amp; row &lt;= (y + HEIGHT - 1) / TILE; row++) {
+        for (int col = x / TILE; col &lt;= (x + WIDTH - 1) / TILE; col++) {
+            if (room[row][col] == '#') {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void step(Robot&amp; robot, int direction, bool jump, int speed = 3) {
+    ++robot.tick;
+    robot.hitX = 0;
+    robot.hitY = 0;
+
+    // Сначала движение по X: стена не пропускает даже один пиксель.
+    for (int i = 0; i &lt; speed &amp;&amp; direction != 0; i++) {
+        if (solid(robot.x + direction, robot.y)) {
+            robot.hitX = direction;
+            break;
+        }
+        robot.x += direction;
+    }
+
+    robot.grounded = solid(robot.x, robot.y + 1);
+    if (jump &amp;&amp; robot.grounded) {
+        robot.vy = -12;
+    }
+    robot.vy += 1;
+    if (robot.vy &gt; 8) {
+        robot.vy = 8;
+    }
+
+    // Движение по Y: остановить вертикальную скорость при столкновении.
+    const int vertical = (robot.vy &gt; 0) - (robot.vy &lt; 0);
+    const int distance = robot.vy * vertical;
+    for (int i = 0; i &lt; distance; i++) {
+        if (solid(robot.x, robot.y + vertical)) {
+            robot.hitY = vertical;
+            robot.vy = 0;
+            break;
+        }
+        robot.y += vertical;
+    }
+    robot.grounded = solid(robot.x, robot.y + 1);
+}
+
+void printState(const Robot&amp; robot) {
+    Serial.print(robot.tick);
+    Serial.print(',');
+    Serial.print(robot.x);
+    Serial.print(',');
+    Serial.print(robot.y);
+    Serial.print(',');
+    Serial.print(robot.vy);
+    Serial.print(',');
+    Serial.print(robot.grounded ? 1 : 0);
+    Serial.print(',');
+    Serial.print(robot.hitX);
+    Serial.print(',');
+    Serial.println(robot.hitY);
+}
+
+void setup() {
+    Serial.begin(115200);
+    delay(1000);
+    Robot robot;
+    for (int tick = 0; tick &lt; 60; tick++) {
+        // 22 тика к стене, затем прыжок вправо и остановка.
+        step(robot, tick &lt; 42 ? 1 : 0, tick == 22);
+        printState(robot);
+        delay(100);
+    }
+}
+
+void loop() {
+    // Нажми Reset, чтобы повторить эксперимент.
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Поменяй ступеньку в Game Constructor: выдели одну клетку карты коллизий и сравни поведение до и после. Сохрани отдельный учебный проект; исходные два мира не изменяй.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -519,4 +656,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>

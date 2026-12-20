@@ -66,6 +66,8 @@ P0 — блокирует главную цель; P1 — расширяет к�
 - E02: оригинальный двухуровневый прототип; [игра и инструкции](https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/examples/ROBOT-EXPLORER.md).
 - E03/E14: [лаборатория прыжка](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-jump-lab) и самостоятельный Arduino-скетч без VGA/GPIO; проверка модели с C++ и движком Game. [Профиль сборки и аппаратный чек-лист](https://github.com/PavelSunStar/VGA-Game-Constructor/blob/main/docs/ROBOT-ESP32-BUILD.md). Реальная плата, её разводка и замеры остаются открыты; статус CI — в Actions.
 
+- E07/E14: [лаборатория коллизий](https://pavelsunstar.github.io/VGA-NES-Studio/book.html#robot-collision-lab), отдельная редактируемая учебная комната с кристаллом и выходом, графический пакет Paint, пошаговый Arduino-скетч и проверки JS/C++/Game. Основные два мира сохранены. [Чистая сборка E03](https://github.com/PavelSunStar/VGA-Game-Constructor/actions/runs/50589125291) подтверждена; физический запуск открыт.
+
 ## Книга: структура курса
 
 1. **Старт с нуля:** пиксель, палитра, 8×8 тайл/спрайт, координаты, первый кадр.
