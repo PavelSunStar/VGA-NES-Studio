@@ -616,6 +616,117 @@ void loop() {
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Проверь, как скорость меняет время преследования, а радиус — момент обнаружения. Попробуй сделать в конструкторе второго охранника с другим радиусом, подбери ему собственный цвет в Paint Studio и сохрани новый проект.</p></div>
+<h2 id="robot-audio-lab">Лаборатория: как звучит игра?</h2>
+<p>Звук — это колебания. Частота в герцах (Гц) показывает, сколько колебаний происходит за секунду, а длительность в миллисекундах (мс) — как долго звучит нота. 0 Гц означает паузу. Из нескольких нот получается мелодия, из короткой последовательности — эффект прыжка или кристалла.</p>
+<div class="lab">
+  <label for="audioWorld">Мир</label>
+  <select id="audioWorld"><option value="4">Зелёная долина</option><option value="5">Кристальная база</option></select>
+  <div class="robot-jump-buttons"><button id="audioRun" type="button">▶ Запустить музыку</button><button id="audioPause" type="button" disabled>Пауза</button><button id="audioStep" type="button">+50 мс</button><button id="audioReset" type="button">Сброс</button></div>
+  <label><input id="audioSilent" type="checkbox"> Без звука (наблюдать частоты)</label>
+  <label for="audioTimeline">Позиция в цикле фоновой музыки</label>
+  <progress id="audioTimeline" max="2880" value="0" style="width:100%"></progress>
+  <div class="robot-jump-buttons"><button data-robot-sfx="0" type="button">Прыжок</button><button data-robot-sfx="1" type="button">Кристалл</button><button data-robot-sfx="2" type="button">Урон</button><button data-robot-sfx="3" type="button">Победа</button></div>
+  <p id="audioInfo" role="status" aria-live="polite"></p>
+</div>
+<ol><li>Запусти мелодию и нажми «Кристалл». На короткое время эффект получает единственный голос.</li><li>Наблюдай за полосой: музыкальное время продолжается даже во время эффекта. Когда он заканчивается, снова слышна текущая нота мелодии.</li><li>Поставь паузу, нажимай +50 мс и наблюдай частоту. Нота сменится, как только истечёт её длительность.</li></ol>
+<p>Мы используем простой одноканальный квадратный сигнал, а не аппаратные каналы APU NES и не микшер. Если два эффекта стартуют почти одновременно, последний заменяет предыдущий. Пауза внутри эффекта тоже занимает канал. В браузере звук включается только после действия пользователя.</p>
+<p>В <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> нажми «Робот · музыка», выбери уровень и назначь фоновую дорожку в сцене. Редактор нот позволяет добавлять частоту и длительность, удалять ноты, прослушивать и экспортировать дорожки. <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-explorer-music.nesvga.json">Музыкальная версия двух миров</a>. <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-explorer-music.vgalink.json">Пакет Paint Studio</a> сохраняет дорожки и настройки игры при обмене графикой; музыка редактируется в Game Constructor.</p>
+<h3>Полная программа Arduino: музыка и эффект</h3>
+<p>Помести в одну папку <code>robot_audio</code> три файла: <a href="examples/robot_audio/robot_audio.ino" download>robot_audio.ino</a>, <a href="examples/robot_audio/audio.h" download>audio.h</a> (ноты) и <a href="examples/robot_audio/audio_scheduler.h" download>audio_scheduler.h</a> (алгоритм). Serial Monitor — 115200. 1/2 выбирает мир, J/C/D/W запускают эффекты. PIN_AUDIO = -1 оставляет звуковой выход выключенным: проверяй вывод по Serial и включай звук только после проверки разводки и схемы подключения.</p>
+<pre data-vga-code="cpp"><code>// Робот-исследователь: фоновая мелодия и эффект на одном канале.
+// ESP32-S3. Serial Monitor 115200. Вывод звука отключён по умолчанию.
+#include &lt;Arduino.h&gt;
+#include &quot;audio_scheduler.h&quot;
+
+constexpr int PIN_AUDIO = -1; // Укажите только проверенный вывод вашей платы.
+uint32_t startedAt = 0;
+uint32_t effectAt = 0;
+int musicId = 4;
+int effectId = -1;
+int lastHz = -1;
+int lastSource = -1;
+
+void setup() {
+    Serial.begin(115200);
+    startedAt = millis();
+    Serial.println(&quot;1/2: world, J: jump, C: crystal, D: damage, W: win&quot;);
+}
+
+void loop() {
+    const uint32_t now = millis();
+    while (Serial.available()) {
+        const int command = Serial.read();
+        if (command == &#x27;1&#x27; || command == &#x27;2&#x27;) {
+            musicId = command == &#x27;1&#x27; ? 4 : 5;
+            startedAt = now;
+            effectId = -1;
+        } else {
+            const int id = command == &#x27;j&#x27; || command == &#x27;J&#x27; ? 0 :
+                command == &#x27;c&#x27; || command == &#x27;C&#x27; ? 1 :
+                command == &#x27;d&#x27; || command == &#x27;D&#x27; ? 2 :
+                command == &#x27;w&#x27; || command == &#x27;W&#x27; ? 3 : -1;
+            if (id &gt;= 0) {
+                effectId = id;
+                effectAt = now;
+            }
+        }
+    }
+
+    // Время не останавливается, пока звучит эффект.
+    const AudioTone next = selectTone(musicId, now - startedAt,
+                                      effectId, now - effectAt);
+    if (next.source != Effect) effectId = -1;
+    if (next.hz != lastHz || int(next.source) != lastSource) {
+        Serial.printf(&quot;t=%lu source=%d hz=%u\n&quot;,
+            (unsigned long)(now - startedAt), int(next.source), unsigned(next.hz));
+        if (PIN_AUDIO &gt;= 0 &amp;&amp; next.hz != lastHz) {
+            if (next.hz) tone(PIN_AUDIO, next.hz);
+            else noTone(PIN_AUDIO);
+        }
+        lastHz = next.hz;
+        lastSource = int(next.source);
+    }
+}
+</code></pre>
+<h3>Как выбирается частота</h3>
+<pre data-vga-code="cpp"><code>#pragma once
+#include &quot;audio.h&quot;
+
+enum AudioSource { Silence, Music, Effect };
+struct AudioTone {
+    uint16_t hz;
+    AudioSource source;
+};
+
+inline int toneAt(int trackId, uint32_t elapsed, bool loop = false) {
+    if (trackId &lt; 0 || trackId &gt;= int(SOUND_COUNT)) return -1;
+    const VGASoundTrack&amp; track = game_sounds[trackId];
+    uint32_t total = 0;
+    for (unsigned i = 0; i &lt; track.count; ++i) {
+        total += track.notes[i].ms;
+    }
+    if (!total || (!loop &amp;&amp; elapsed &gt;= total)) return -1;
+
+    uint32_t position = elapsed % total;
+    for (unsigned i = 0; i &lt; track.count; ++i) {
+        const VGASoundNote&amp; note = track.notes[i];
+        if (position &lt; note.ms) return note.hz;
+        position -= note.ms;
+    }
+    return -1;
+}
+
+inline AudioTone selectTone(int musicId, uint32_t musicMs,
+                            int effectId, uint32_t effectMs) {
+    const int effect = toneAt(effectId, effectMs);
+    if (effect &gt;= 0) return {uint16_t(effect), Effect};
+
+    const int music = toneAt(musicId, musicMs, true);
+    if (music &gt;= 0) return {uint16_t(music), Music};
+    return {0, Silence};
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Создай собственную мелодию из четырёх нот, добавь паузу, назначь её второму миру и сравни звучание. Сохрани отдельный проект и экспортируй его в C++.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -834,4 +945,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
