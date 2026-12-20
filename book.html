@@ -727,6 +727,134 @@ inline AudioTone selectTone(int musicId, uint32_t musicMs,
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Создай собственную мелодию из четырёх нот, добавь паузу, назначь её второму миру и сравни звучание. Сохрани отдельный проект и экспортируй его в C++.</p></div>
+<h2 id="robot-events-lab">Лаборатория: игровые события, предметы и контрольная точка</h2>
+<p>Игра запоминает не только координаты робота. Событие — это сигнал «подобран ключ», «нажата кнопка», «получен урон». Условие отвечает на вопрос, можно ли выполнить действие. Например, дверь открывается только при наличии ключа, а затем ключ исчезает из инвентаря.</p>
+<div class="lab">
+  <canvas id="eventRoom" width="384" height="48" aria-label="Схема релейной станции с ключом, дверями, кнопкой, ремкомплектом, флагом и препятствием" style="width:100%;height:auto;max-width:768px;image-rendering:pixelated;background:#101923"></canvas>
+  <div class="robot-jump-buttons"><button data-robot-event="key" type="button">Взять ключ</button><button data-robot-event="door" type="button">Открыть замок</button><button data-robot-event="switch" type="button">Нажать кнопку</button><button data-robot-event="repair" type="button">Взять ремкомплект</button><button data-robot-event="checkpoint" type="button">Checkpoint</button></div>
+  <div class="robot-jump-buttons"><button data-robot-event="damage" type="button">Получить урон</button><button data-robot-event="heal" type="button">Ремонт</button><button data-robot-event="exit" type="button">Выход</button><button data-robot-event="reset" type="button">Сброс</button></div>
+  <p id="eventInfo" aria-live="polite"></p><p id="eventResult" role="status">Выбери действие.</p>
+</div>
+<ol><li>Попробуй открыть замок без ключа. Ничего не произойдёт.</li><li>Возьми ключ, открой дверь, нажми кнопку. Реле открывает вторую дверь.</li><li>Возьми ремкомплект и активируй контрольную точку. Получи урон и нажми «Ремонт»: HP восстановится, комплект исчезнет.</li><li>Трижды получи урон. Робот потеряет жизнь, но двери останутся открытыми, а ремкомплект восстановится из снимка.</li><li>Нажми «Выход». Затем попробуй начать заново и потерять все жизни.</li></ol>
+<p>Учебная модель намеренно не рассчитывает физику: это кнопки событий, а нарисованный робот показывает доступный участок. Урон здесь наносится один раз за нажатие. В настоящей игре события вызываются столкновениями, а после повреждения действует короткая неуязвимость. Снимок хранит состояние мира; потраченная жизнь не восстанавливается. HP при возрождении становится полным. Предметы, подобранные после checkpoint, восстанавливаются согласно снимку, а не текущему состоянию.</p>
+<p>Открой <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> и нажми «Робот · события». <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-event-room.nesvga.json">Проект релейной станции</a> использует Game Entity System, Game Event System и Game Inventory. Управление A/D, пробел — прыжок, H — ремонт, I — инвентарь, S/L — сохранить/загрузить последний checkpoint. Перепрыгни опасную зону перед выходом. <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-event-room.vgalink.json">Графика и карта Paint Studio</a> сохраняют настройки событий, инвентаря и музыки при обмене.</p>
+<h3>Пример Arduino: события без графики</h3>
+<p>Скачай <a href="examples/robot_events/robot_events.ino" download>robot_events.ino</a> и <a href="examples/robot_events/event_model.h" download>event_model.h</a> в одну папку <code>robot_events</code>. Serial Monitor — 115200. Команды 0–8 имитируют события; здесь нет GPIO, ROM или дисплея. Полный нативный VGA-проект экспортируется из конструктора отдельно.</p>
+<pre data-vga-code="cpp"><code>#include &lt;Arduino.h&gt;
+#include &quot;event_model.h&quot;
+
+GameState game;
+
+void setup() {
+    Serial.begin(115200);
+    Serial.println(&quot;0 key, 1 door, 2 switch, 3 repair, 4 checkpoint&quot;);
+    Serial.println(&quot;5 damage, 6 heal, 7 exit, 8 reset&quot;);
+}
+
+void loop() {
+    // Управляем моделью через Serial Monitor, дисплей не требуется.
+    if (!Serial.available()) return;
+    const int input = Serial.read();
+    if (input &lt; &#x27;0&#x27; || input &gt; &#x27;8&#x27;) return;
+
+    const bool accepted = act(game, Command(input - &#x27;0&#x27;));
+    Serial.printf(&quot;OK=%d KEY=%u DOOR=%d SWITCH=%d REPAIR=%u CP=%d HP=%u LIVES=%u WIN=%d OVER=%d\n&quot;,
+                  int(accepted), unsigned(game.world.key), int(game.world.door),
+                  int(game.world.switchOn), unsigned(game.world.repair),
+                  int(game.world.checkpoint), unsigned(game.hp),
+                  unsigned(game.lives), int(game.won), int(game.over));
+}
+</code></pre>
+<h3>Состояние и обработчик события</h3>
+<pre data-vga-code="cpp"><code>#pragma once
+#include &lt;stdint.h&gt;
+
+// Снимок хранит состояние мира, но не потерянные жизни.
+struct Snapshot {
+    uint8_t key = 0;
+    uint8_t repair = 0;
+    bool door = false;
+    bool switchOn = false;
+    bool keyTaken = false;
+    bool repairTaken = false;
+    bool checkpoint = false;
+};
+
+struct GameState {
+    Snapshot world;
+    Snapshot saved;
+    uint8_t hp = 3;
+    uint8_t lives = 3;
+    bool won = false;
+    bool over = false;
+};
+
+enum Command {
+    Key, Door, Switch, Repair, Checkpoint, Damage, Heal, Exit, Reset
+};
+
+// Одно действие — одно событие, независимо от графики.
+inline bool act(GameState&amp; state, Command action) {
+    if (action == Reset) {
+        state = GameState{};
+        return true;
+    }
+    if (state.won || state.over) return false;
+
+    Snapshot&amp; world = state.world;
+    switch (action) {
+        case Key:
+            if (world.keyTaken) return false;
+            world.keyTaken = true;
+            ++world.key;
+            return true;
+        case Door:
+            if (world.door || !world.key) return false;
+            --world.key;
+            world.door = true;
+            return true;
+        case Switch:
+            if (!world.door || world.switchOn) return false;
+            world.switchOn = true;
+            return true;
+        case Repair:
+            if (!world.switchOn || world.repairTaken) return false;
+            world.repairTaken = true;
+            ++world.repair;
+            return true;
+        case Checkpoint:
+            if (!world.switchOn || world.checkpoint) return false;
+            world.checkpoint = true;
+            state.saved = world;
+            return true;
+        case Damage:
+            if (!world.switchOn) return false;
+            if (--state.hp == 0) {
+                --state.lives;
+                if (!state.lives) {
+                    state.over = true;
+                    return true;
+                }
+                world = state.saved;
+                state.hp = 3;
+            }
+            return true;
+        case Heal:
+            if (!world.repair || state.hp == 3) return false;
+            --world.repair;
+            state.hp += 2;
+            if (state.hp &gt; 3) state.hp = 3;
+            return true;
+        case Exit:
+            if (!world.switchOn) return false;
+            state.won = true;
+            return true;
+        default:
+            return false;
+    }
+}
+</code></pre>
+<div class="exercise"><h3>Задание</h3><p>Добавь новый предмет в инвентарь, поменяй рисунок ключа в Paint Studio и настрой другую кнопку в Game Event System. Проверь, что дверь остаётся закрытой, пока условие не выполнено, и что после смерти сохраняется только состояние последней контрольной точки.</p></div>
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -945,4 +1073,4 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="src/robot-events-lab.js?v=1"></script><script src="src/robot-events-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
