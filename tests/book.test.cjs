@@ -41,7 +41,18 @@ assert.match(get('adcResult').textContent,/A = \$80.*V=1/);assert.equal(get('til
 assert.equal(get('bookToc').children.length,12);assert.equal(chapters[0].hidden,false);get('markChapter').onclick();assert.match(get('progressText').textContent,/1 из 12/);get('nextChapter').onclick();assert.equal(chapters[1].hidden,false);
 get('bookSearch').value='MMC3';get('bookSearch').oninput();assert.equal(get('searchResults').hidden,false);assert.ok(get('searchList').children.length>0);get('searchList').children[0].onclick({preventDefault(){}});assert.equal(get('searchResults').hidden,true);
 checks[0].checked=true;checks[0].onchange();assert.match(get('testProgress').textContent,/1 \/ 6/);get('clearTests').onclick();assert.match(get('testProgress').textContent,/0 \/ 6/);assert.ok(mem.size===1);
-console.log('PASS: 12 chapters and navigation, six local labs, 131072 ADC cases, mapping, CHR, timing, search, progress and checklist');
+assert.equal(get('starterPixelGrid').children.length,64);
+assert.match(get('starterPixelCode').textContent,/0x3C, 0x42, 0x5A/i);
+const first=get('starterPixelGrid').children[0];
+assert.equal(first.attributes['aria-pressed'],'false');first.onclick();
+assert.equal(first.attributes['aria-pressed'],'true');assert.match(get('starterPixelCode').textContent,/0xBC/i);
+get('starterPixelClear').onclick();assert.equal(get('starterPixelGrid').children.every(b=>b.attributes['aria-pressed']==='false'),true);
+assert.match(get('starterPixelCode').textContent,/(0x00, ){7}0x00/i);
+get('starterPixelReset').onclick();assert.match(get('starterPixelCode').textContent,/0x3C, 0x42, 0x5A/i);
+assert.match(html,/https:\/\/pavelsunstar\.github\.io\/VGA-Paint-Stidio\//);
+assert.match(html,/https:\/\/pavelsunstar\.github\.io\/VGA-Game-Constructor\//);
+console.log('PASS: beginner pixel lab, bit ordering, clear/reset, links');
+console.log('PASS: 12 chapters and navigation, seven local labs, 131072 ADC cases, mapping, CHR, timing, search, progress and checklist');
 
 assert.match(html,/id="native-fsm"/);
 assert.match(html,/id="native-actions"/);

@@ -50,6 +50,23 @@ $('adcCalc').onclick=()=>output('adcResult',()=>{const a=B.parseHex($('adcA').va
 $('uxCalc').onclick=()=>output('uxResult',()=>{const a=B.parseHex($('uxAddr').value,65535),r=B.uxrom(a,Number($('uxBank').value),4);return '$'+B.hex(a,4)+' → банк '+r.bank+(r.fixed?' (фиксированное окно)':' (переключаемое окно)')+'\nФизическое смещение PRG: $'+B.hex(r.offset,6);});
 $('tileCalc').onclick=()=>{try{const bytes=$('tileBytes').value.trim().split(/[ ,;]+/).map(x=>{if(!/^[0-9a-f]{2}$/i.test(x))throw Error('Каждый байт — ровно две hex-цифры');return B.parseHex(x);});const colors=['#111b24','#4a796b','#69b49a','#f9cc7e'];const pixels=B.tile(bytes);$('tileGrid').replaceChildren(...pixels.map(p=>{const d=el('div',String(p));d.style.background=colors[p];return d;}));$('tileResult').textContent='16 байтов CHR → 64 индекса (0–3).';}catch(e){$('tileGrid').replaceChildren();$('tileResult').textContent='Ошибка: '+e.message;}};
 $('frameCalc').onclick=()=>output('frameResult',()=>{const r=B.frame(0,$('frameOdd').value==='1',$('frameRender').value==='1');return r.dots.toLocaleString('ru-RU')+' тактов PPU\n'+r.wholeCPU.toLocaleString('ru-RU')+' полных CPU-тактов + '+r.remainingDots+' такт(а) PPU; остаток переносится.';});
+// First lesson: eight rows, most significant bit at the left.
+const starterRobot=[0x3c,0x42,0x5a,0x42,0x3c,0x7e,0x5a,0x24];
+let starterRows=[...starterRobot];
+const starterCells=Array.from({length:64},(_,i)=>{
+ const b=el('button');b.type='button';
+ b.setAttribute('aria-label','Строка '+(Math.floor(i/8)+1)+', столбец '+(i%8+1));
+ b.onclick=()=>{starterRows[i>>3]^=0x80>>(i%8);renderStarter();};return b;
+});
+function renderStarter(){
+ starterCells.forEach((b,i)=>{const on=Boolean(starterRows[i>>3]&(0x80>>(i%8)));b.setAttribute('aria-pressed',String(on));b.textContent=on?'1':'0';});
+ $('starterPixelCode').textContent='#include <stdint.h>\nconst uint8_t sprite[8] = { '+starterRows.map(n=>'0x'+B.hex(n)).join(', ')+' };';
+}
+$('starterPixelGrid').replaceChildren(...starterCells);
+$('starterPixelReset').onclick=()=>{starterRows=[...starterRobot];renderStarter();};
+$('starterPixelClear').onclick=()=>{starterRows=Array(8).fill(0);renderStarter();};
+renderStarter();
+
 const checks=[...document.querySelectorAll('[data-test]')];const validChecks=new Set(checks.map(c=>c.dataset.test));state.checks=state.checks.filter(x=>validChecks.has(x));function testProgress(){$('testProgress').textContent='Отмечено вручную: '+state.checks.length+' / '+checks.length+' · это не результат CI.';}
 for(const check of checks){check.checked=state.checks.includes(check.dataset.test);check.onchange=()=>{state.checks=checks.filter(x=>x.checked).map(x=>x.dataset.test);save();testProgress();};}
 $('clearTests').onclick=()=>{state.checks=[];checks.forEach(c=>c.checked=false);save();testProgress();};
