@@ -915,6 +915,82 @@ inline void stepPlatform(PlatformModel&amp; s, int speed, bool enabled, bool bli
 <p>В <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> нажми «Робот · платформы». Открой раздел «Движущиеся платформы и лифты», измени маршрут и скорость, запусти игру. В испытательной комнате дождись конца пути первой платформы, перепрыгни на берег, коснись кнопки (V0 становится 1), попробуй лифт и исчезающую площадку. Жёлтый жетон даёт дополнительную жизнь по правилу Collect → Life +1. Для VGA-экспорта нажми «Экспорт PlatformGame.zip».</p>
 <p><a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-platform-room.nesvga.json">Исходный проект комнаты</a> · <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-platform-room.vgalink.json">Пакет VGA Link для редактирования графики</a>. Меняй внешний вид тайла платформы, не меняя маршрут. Первая версия поддерживает до 8 платформ на уровень; маршруты не пересекаются и не проходят сквозь тайлы. Совместимость с сохранением контрольных точек и системой сущностей будет добавлена отдельно.</p>
 
+<h2 id="robot-boss-lab">Лаборатория: босс, здоровье и автомат состояний</h2>
+<p>Босс — не обязательно особая программа. Это обычный игровой персонаж с запасом здоровья и правилами поведения. Наш оригинальный страж Relay Sentinel ждёт робота, заряжается, выпускает энергетический импульс и при малом HP ускоряет атаки. Победа открывает дверь.</p>
+<div class="exercise">
+  <canvas id="robotBossCanvas" width="320" height="140" style="width:100%;max-width:640px;image-rendering:pixelated" aria-label="Робот, страж и выход"></canvas>
+  <div class="robot-jump-buttons"><label><input id="robotBossNear" type="checkbox"> Робот рядом</label><button id="robotBossStep" type="button">Один тик</button><button id="robotBossAdvance" type="button">30 тиков</button><button id="robotBossHit" type="button">Попадание</button><button id="robotBossReset" type="button">Сброс</button></div>
+  <p id="robotBossStatus" aria-live="polite"></p>
+</div>
+<table><thead><tr><th>Состояние</th><th>Когда меняется</th><th>Действие</th></tr></thead><tbody>
+<tr><td>Guard — ожидание</td><td>Робот рядом (160 px)</td><td>Перейти в Charge</td></tr>
+<tr><td>Charge — подготовка</td><td>30 тиков возраста</td><td>Перейти в Fire</td></tr>
+<tr><td>Fire — атака</td><td>При входе — снаряд; через 50 тиков</td><td>Вернуться в Guard</td></tr>
+<tr><td>Rage — ярость</td><td>HP ≤ 3, из Fire после 20 тиков; через 18 тиков</td><td>Ускоренный снаряд при входе, затем Fire</td></tr>
+<tr><td>HP = 0</td><td>Последнее попадание</td><td>Дверь открыта, новых атак нет</td></tr>
+</tbody></table>
+<ol><li>Отметь «Робот рядом» и нажми один тик — страж начинает заряжаться.</li><li>Сделай 30 тиков, затем ещё один: счётчик достиг порога, босс выпустит снаряд.</li><li>Нанеси три попадания и дождись перехода в Rage. Остальные три откроют дверь.</li></ol>
+<p><strong>Физика и здоровье — разные модули.</strong> Эта лаборатория моделирует только выбор состояния, не движение снарядов и игрока. В полной игре попадание определяется столкновением, а дверь открывается по событию Death. Контрольная точка хранит положение и направление платформ, видимость и фазу, ключи, двери и захваченные предметы. При гибели незавершённая схватка с боссом начинается заново.</p>
+<p>Исходный заголовок C++ <a href="examples/robot_boss/boss_model.h">boss_model.h</a> и скетч <a href="examples/robot_boss/robot_boss.ino">robot_boss.ino</a> запускаются на ESP32-S3 без VGA и без ROM (Serial Monitor 115200: N — близко/далеко, T — тик, A — 30 тиков, H — попадание, R — сброс).</p>
+<pre data-vga-code="cpp"><code>#pragma once
+
+// A small FSM: age is the number of completed ticks in the current state.
+enum class BossState { Guard, Charge, Fire, Rage };
+
+struct Boss {
+    int hp = 6;
+    BossState state = BossState::Guard;
+    unsigned age = 0;
+    bool doorOpen = false;
+    unsigned shots = 0;
+};
+
+inline bool updateBoss(Boss&amp; boss, bool near, int damage) {
+    if (boss.hp == 0) {
+        return false;
+    }
+
+    boss.hp -= damage;
+    if (boss.hp &lt;= 0) {
+        boss.hp = 0;
+        boss.doorOpen = true;
+        return false;
+    }
+
+    BossState next = boss.state;
+    switch (boss.state) {
+        case BossState::Guard:
+            if (boss.hp &lt;= 3) next = BossState::Rage;
+            else if (near) next = BossState::Charge;
+            break;
+        case BossState::Charge:
+            if (boss.hp &lt;= 3) next = BossState::Rage;
+            else if (boss.age &gt;= 30) next = BossState::Fire;
+            break;
+        case BossState::Fire:
+            if (boss.hp &lt;= 3 &amp;&amp; boss.age &gt;= 20) next = BossState::Rage;
+            else if (boss.age &gt;= 50) next = BossState::Guard;
+            break;
+        case BossState::Rage:
+            if (boss.age &gt;= 18) next = BossState::Fire;
+            break;
+    }
+
+    if (next == boss.state) {
+        if (boss.age &lt; 65535) ++boss.age;
+        return false;
+    }
+
+    boss.state = next;
+    boss.age = 0;
+    const bool shot = next == BossState::Fire || next == BossState::Rage;
+    if (shot) ++boss.shots;
+    return shot;
+}
+</code></pre>
+<p>Испытай оба мира в <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> («Робот · экспедиция»). Получи ключ, запусти платформы кнопкой, сохранись, переправься через провал и порази стража клавишей F. В разделе «Учебный босс» можно менять HP, длительность подготовки, порог ярости и скорость снаряда; полные правила доступны в Game Entity System и Game Event System. <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-expedition.nesvga.json">Проект экспедиции</a> · <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-expedition.vgalink.json">Графика VGA Link</a>.</p>
+<p>Учебная экспедиция использует стандартные осевые платформы, Entity/Event/Inventory. Для проектов с платформами сохранение увеличивается на 48 байт (всего 890 байт вместо 842). World Graph, NPC, Cutscene и Runtime Loader пока требуют отдельной интеграции.</p>
+
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -1134,4 +1210,5 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
 <script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="src/robot-events-lab.js?v=1"></script><script src="src/robot-events-ui.js?v=1"></script><script src="code-editor.js?v=1"></script><script src="src/robot-platform-lab.js?v=1"></script><script src="src/robot-platform-ui.js?v=1"></script>
+<script src="src/robot-boss-lab.js?v=1"></script><script src="src/robot-boss-ui.js?v=1"></script>
 </body></html>
