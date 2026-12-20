@@ -855,6 +855,66 @@ inline bool act(GameState&amp; state, Command action) {
 }
 </code></pre>
 <div class="exercise"><h3>Задание</h3><p>Добавь новый предмет в инвентарь, поменяй рисунок ключа в Paint Studio и настрой другую кнопку в Game Event System. Проверь, что дверь остаётся закрытой, пока условие не выполнено, и что после смерти сохраняется только состояние последней контрольной точки.</p></div>
+<h2 id="robot-platform-lab">Лаборатория: движущаяся платформа, лифт и бонусная жизнь</h2>
+<p>Представь тележку, которая ездит от одной станции к другой. Робот стоит на ней: когда тележка сдвинулась на два пикселя, робот тоже сдвигается на два пикселя. Лифт работает по тому же правилу, только меняется высота.</p>
+<div class="exercise">
+  <canvas id="robotPlatformCanvas" width="320" height="140" style="width:100%;max-width:640px;image-rendering:pixelated" aria-label="Робот на движущейся платформе"></canvas>
+  <div class="robot-jump-buttons">
+    <label>Маршрут <select id="robotPlatformAxis"><option value="x">Горизонтальный</option><option value="y">Вертикальный</option></select></label>
+    <label>Скорость <select id="robotPlatformSpeed"><option>1</option><option selected>2</option><option>3</option></select> пикс./тик</label>
+    <label><input id="robotPlatformEnable" type="checkbox" checked> Кнопка запуска нажата</label>
+    <label><input id="robotPlatformBlink" type="checkbox"> Исчезает</label>
+  </div>
+  <div class="robot-jump-buttons"><button id="robotPlatformStep" type="button">Один тик</button><button id="robotPlatformPlay" type="button">Пуск</button><button id="robotPlatformBoard" type="button">Встать на платформу</button><button id="robotPlatformReset" type="button">Сброс</button></div>
+  <p id="robotPlatformStatus" aria-live="polite"></p>
+</div>
+<ol><li>Нажми «Один тик». При скорости 2 обе координаты увеличатся на 2.</li><li>Выбери скорость 3. На конце маршрута движение остановится точно на 80, а не на 81, и изменит направление.</li><li>Отключи кнопку запуска. Лифт остановится, но не исчезнет.</li><li>Включи исчезновение: 60 тиков видимости и 45 тиков без опоры. Робот упадёт. Это модель одной координаты; в полной игре падение рассчитывается гравитацией.</li></ol>
+<p><strong>Как игра проверяет опору:</strong> нижняя граница робота совпадает с верхом платформы, а их горизонтальные интервалы перекрываются. При движении вверх робот может пройти через платформу, при падении приземляется сверху. Если перенос упрётся в неподвижную стену, платформа остановится на этот тик.</p>
+<p>Ниже — полная модель маршрута на C++, без эмулятора и ROM. Для ESP32-S3 открой <a href="examples/robot_platforms/robot_platforms.ino">robot_platforms.ino</a> и сохрани рядом <a href="examples/robot_platforms/platform_model.h">platform_model.h</a>; в Arduino IDE выбери свою плату и открой Serial Monitor (115200). Команды: 1–3 — скорость, E — пуск/стоп, B — исчезновение, S — посадить робота, R — сброс.</p>
+<pre data-vga-code="cpp"><code>#pragma once
+
+// A coordinate along an 80-pixel route. No display driver is needed.
+struct PlatformModel {
+    int position = 0;
+    int direction = 1;
+    unsigned tick = 0;
+    bool active = true;
+    bool rider = true;
+    int robot = 0;
+};
+
+inline int routeCoordinate(int origin, int target, int current, int direction, int speed) {
+    const int end = direction &gt; 0 ? target : origin;
+    const int distance = end - current;
+    const int magnitude = distance &lt; 0 ? -distance : distance;
+    const int delta = magnitude &lt; speed ? magnitude : speed;
+    return current + (distance &lt; 0 ? -delta : delta);
+}
+
+inline void stepPlatform(PlatformModel&amp; s, int speed, bool enabled, bool blink) {
+    ++s.tick;
+    const bool active = !blink || (s.tick - 1) % 105 &lt; 60;
+    const bool rider = s.rider &amp;&amp; s.active &amp;&amp; active;
+    s.active = active;
+    if (!active) {
+        s.rider = false;
+    }
+    if (!enabled) {
+        return;
+    }
+    const int next = routeCoordinate(0, 80, s.position, s.direction, speed);
+    if (rider) {
+        s.robot += next - s.position;
+    }
+    s.position = next;
+    if (s.position == (s.direction &gt; 0 ? 80 : 0)) {
+        s.direction = -s.direction;
+    }
+}
+</code></pre>
+<p>В <a href="https://pavelsunstar.github.io/VGA-Game-Constructor/">Game Constructor</a> нажми «Робот · платформы». Открой раздел «Движущиеся платформы и лифты», измени маршрут и скорость, запусти игру. В испытательной комнате дождись конца пути первой платформы, перепрыгни на берег, коснись кнопки (V0 становится 1), попробуй лифт и исчезающую площадку. Жёлтый жетон даёт дополнительную жизнь по правилу Collect → Life +1. Для VGA-экспорта нажми «Экспорт PlatformGame.zip».</p>
+<p><a href="https://pavelsunstar.github.io/VGA-Game-Constructor/examples/robot-platform-room.nesvga.json">Исходный проект комнаты</a> · <a href="https://pavelsunstar.github.io/VGA-Paint-Stidio/examples/robot-platform-room.vgalink.json">Пакет VGA Link для редактирования графики</a>. Меняй внешний вид тайла платформы, не меняя маршрут. Первая версия поддерживает до 8 платформ на уровень; маршруты не пересекаются и не проходят сквозь тайлы. Совместимость с сохранением контрольных точек и системой сущностей будет добавлена отдельно.</p>
+
 <h3>3. Исследуй данные без ROM</h3><p>Передай проект в NES Studio через VGA Link. Открой графику и карты, сравни их с исходными, затем верни проект в Game Constructor. ROM-анализ здесь не требуется, это проверка независимого обмена. При изучении NES можно отдельно использовать разрешённые оригинальные демо для наблюдения CHR, PPU и APU; не путай их с данными этой самостоятельной игры.</p>
 <h3>Как писать читаемый C++</h3><p>Одна инструкция — одна строка. Используй четыре пробела на уровень вложенности, пробелы вокруг операторов, пустые строки между функциями и понятные имена. Не сжимай условия, переходы и присваивания в одну длинную строку.</p><pre data-vga-code="auto"><code>// Одна небольшая задача: начало прыжка.
 void startJump(Player&amp; player) {
@@ -1073,4 +1133,5 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <div id="chapterNav" class="chapter-nav" hidden><button id="prevChapter">← Предыдущая</button><button id="markChapter" class="primary">Отметить прочитанной</button><button id="nextChapter">Следующая →</button></div>
 <noscript><p>Для поиска, прогресса и лабораторий включите JavaScript. Все главы доступны в этом HTML.</p></noscript>
 </main><aside class="right"><p class="label">В этой главе</p><ul id="chapterOutline"></ul><div class="author-note">Технические характеристики проверяйте по приведённым спецификациям. Лаборатории — независимые учебные модели, а не полный эмулятор.</div></aside></div>
-<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="src/robot-events-lab.js?v=1"></script><script src="src/robot-events-ui.js?v=1"></script><script src="code-editor.js?v=1"></script></body></html>
+<script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="src/robot-events-lab.js?v=1"></script><script src="src/robot-events-ui.js?v=1"></script><script src="code-editor.js?v=1"></script><script src="src/robot-platform-lab.js?v=1"></script><script src="src/robot-platform-ui.js?v=1"></script>
+</body></html>
