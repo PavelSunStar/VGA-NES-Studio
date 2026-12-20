@@ -27,3 +27,7 @@ ROM files are processed locally. Use only your own or authorized ROMs. No commer
 [Общая концепция, этапы E00–E15 и критерии готовности](docs/ECOSYSTEM-ROADMAP.md) · [Интерактивный учебник](https://pavelsunstar.github.io/VGA-NES-Studio/book.html) · [VGA Link](docs/VGA-LINK.md).
 
 Цель: создавать оригинальные самостоятельные игры для ESP32-S3 с нуля или на основе разрешённого исследования, свободно редактировать миры, графику, персонажей, механику, музыку и звуки. Исходный ROM и эмулятор не нужны конечной игре.
+
+## Учебный проект: Робот-исследователь
+
+[Практический урок](book.html#robot-explorer): оригинальные спрайты, карты, игровая логика и экспорт C++ без ROM.

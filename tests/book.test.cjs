@@ -63,3 +63,6 @@ assert.match(html,/id="native-events"/);
 assert.match(html,/id="native-inventory"/);
 assert.match(html,/id="native-world-graph"/);
 assert.match(html,/id="native-npc-quest"/);
+
+assert.match(html,/id="robot-explorer"/);assert.match(html,/robot-explorer-graphics\.vgalink\.json/);assert.match(html,/robot-explorer\.nesvga\.json/);assert.match(html,/game_engine\.cpp/);
+console.log('PASS: Robot Explorer tutorial and links');
