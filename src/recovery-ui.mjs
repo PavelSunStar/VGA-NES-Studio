@@ -1,10 +1,12 @@
 import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.15.0';
+import {compareRecovery} from './research-compare.mjs?v=1';
 import {hex} from './nes-debugger.mjs?v=0.8.0';
 export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onImport,onNamed,openPorting}){
  const C=makeRecovery({S,A,G,Demo}),$=id=>document.getElementById(id),txt=(id,v)=>{$(id).textContent=String(v);};
  const el=(tag,t)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=String(t);return e;};
  const row=(values,fn)=>{const r=el('tr');for(const v of values)r.append(el('td',v));if(fn)r.onclick=fn;return r;};
  const addr=(v,w=4)=>v==null?'—':'$'+hex(v,w),pct=(n,d)=>d?Math.round(n/d*100)+'%':'—',types={'moving slot':'Движение','stationary slot':'Неподвижный','single sample':'1 отсчёт','slot jump':'Скачок слота','appear':'Появление','hide':'Скрытие','overlap begin':'Начало overlap','overlap end':'Конец overlap'};
+ let comparison=null,comparePage=0;
  let epoch=0,busy=false,result=null,trackId=0,eventId=0,frame=0,trackPage=0,changePage=0,source='original';
  const data=()=>getSource(source),report=()=>result?.report,track=()=>report()?.tracks[trackId];
  const say=(v,bad=false)=>{txt('recStatus',v);status(v,bad);};
@@ -12,9 +14,10 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  function controls(){const ok=!!data().bytes;
   for(const id of ['recDemo','recSource','recScript','recWarm','recPortScript'])$(id).disabled=busy;
   $('recRun').disabled=busy||!ok;$('recCancel').disabled=!busy;$('recExport').disabled=!result||busy;
+  $('recCompare').disabled=!result||busy||!ok;$('recCompareExport').disabled=!comparison||busy;$('recCompareResults').hidden=!comparison;
   $('recResults').hidden=!result;$('recOpenPorting').disabled=busy;
  }
- function stop(){epoch++;busy=false;result=null;trackId=eventId=frame=trackPage=changePage=0;controls();}
+ function stop(){epoch++;busy=false;result=null;comparison=null;comparePage=0;trackId=eventId=frame=trackPage=changePage=0;controls();}
  function show(){source=$('recSource').value;controls();if(!result)say(data().bytes?'Готово: выберите сценарий и запишите кадры.':'Откройте ROM или загрузите оригинальное демо.');}
  function drawArt(id){const a=report().arts[id],c=el('canvas');c.width=a.w;c.height=a.h;c.className='rec-art-canvas';const ctx=c.getContext('2d');
   for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const v=a.p[y*a.w+x];ctx.fillStyle=v===32?((x+y)&1?'#2a3a48':'#192630'):a.colors[v];ctx.fillRect(x,y,1,1);}return c;}
@@ -66,6 +69,26 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
   if(changes.length>80)txt('recEventInfo',$('recEventInfo').textContent+' · первые 80 / '+changes.length);
   $('recEventGo').disabled=false;
  }
+ function renderComparison(){
+  if(!comparison)return;
+  const r=comparison,rows=r.ram.filter(x=>x.address<256||x.address>=512);
+  txt('recCompareSummary','SHA-256 совпал · '+r.frames+' кадров · RAM: различались '+r.counts.different+
+    ', менялись одинаково '+r.counts.sharedChanging+', не менялись '+r.counts.unchanged+
+    ' · OAM: '+r.oam.length+' слотов · первое отличие ввода: '+(r.firstInputDifference??'нет'));
+  comparePage=Math.max(0,Math.min(comparePage,Math.ceil(rows.length/50)-1));
+  $('recCompareRows').replaceChildren(...rows.slice(comparePage*50,comparePage*50+50).map(x=>{
+    const w=x.experimentWriter;
+    return row([addr(x.address),x.first+'–'+x.last,x.different,x.referenceValue+' → '+x.experimentValue,
+      w?addr(w.pc)+' / '+addr(w.prg,6):'—'],()=>{frame=x.first;changePage=0;frameView();selectRam(x.address);});
+  }));
+  txt('recComparePage',rows.length?(comparePage*50+1)+'–'+Math.min(rows.length,comparePage*50+50)+' / '+rows.length:'Нет различий вне стека');
+  $('recComparePrev').disabled=comparePage===0;
+  $('recCompareNext').disabled=(comparePage+1)*50>=rows.length;
+  $('recCompareOam').replaceChildren(...r.oam.map(x=>row([x.slot,x.first+'–'+x.last,x.different,
+      x.referenceBytes.map(v=>addr(v,2)).join(' '),x.experimentBytes.map(v=>addr(v,2)).join(' ')],
+      ()=>{frame=x.first;changePage=0;frameView();})));
+  controls();
+ }
  function render(){
   const r=report();if(!r)return;txt('recSummary',r.frames.length-1+' кадров · '+r.tracks.length+' треков · '+r.arts.length+' визуальных состояний · '+r.events.length+' событий · '+r.groups.length+' co-motion пар');
   txt('recLimits','SHA-256 '+r.romSha256+' · связи RAM: '+r.linkTracks+'/'+r.eligibleTracks+' подходящих треков · '+r.dynamicAddresses+' изменявшихся адресов вне стека'+(r.artOverflow||r.droppedEvents||r.groupOverflow?' · ограничение буфера: art '+r.artOverflow+', events '+r.droppedEvents+', groups '+r.groupOverflow:''));
@@ -83,6 +106,23 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
   try{const s=data(),out=await C.capture({bytes:s.bytes,romName:s.project.romName,source,segments,warmup,cancel:()=>token!==epoch,onProgress:(n,total)=>{if(token===epoch)txt('recStatus','Записываю '+n+' / '+total+' кадров…');}});
    if(token!==epoch)return;result=out;frame=0;trackId=0;render();say('Запись и анализ завершены.');
   }catch(e){if(token===epoch)say(e.message,true);}finally{if(token===epoch){busy=false;controls();}}});
+ click('recCompare',async()=>{
+  if(!result||busy)return;
+  const experiment=report(),token=++epoch;
+  busy=true;comparison=null;comparePage=0;controls();
+  try{
+   const s=data(),segments=[{frames:experiment.frames.length-1,mask:0}];
+   const reference=await C.capture({bytes:s.bytes,romName:s.project.romName,source,segments,warmup:experiment.warmup,
+    cancel:()=>token!==epoch,onProgress:(n,total)=>{if(token===epoch)txt('recStatus','Контроль NONE '+n+' / '+total+' кадров…');}});
+   if(token!==epoch)return;
+   comparison=compareRecovery(reference.report,experiment);renderComparison();
+   say('Сравнение готово. Различия — наблюдения, не доказательство причин.');
+  }catch(e){if(token===epoch)say(e.message,true);}
+  finally{if(token===epoch){busy=false;controls();}}
+ });
+ click('recComparePrev',()=>{comparePage--;renderComparison();});
+ click('recCompareNext',()=>{comparePage++;renderComparison();});
+ click('recCompareExport',()=>{if(comparison)download('nes-research-comparison.json',JSON.stringify(comparison,null,2),'application/json');});
  click('recCancel',()=>{stop();say('Запись отменена.');});
  click('recExport',()=>{if(result)download('game-logic-recovery.json',JSON.stringify(report()),'application/json');});
  $('recFilter').onchange=()=>{trackPage=0;trackRows();};click('recTrackPrev',()=>{trackPage--;trackRows();});click('recTrackNext',()=>{trackPage++;trackRows();});$('recArt').onchange=artPreview;$('recLink').onchange=linkSelect;click('recLinkUse',()=>linkSelect());

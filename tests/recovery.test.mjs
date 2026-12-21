@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {compareRecovery} from '../src/research-compare.mjs';
 import {makeRecovery,parseScript,formatScript,DEMO_SCRIPT,MAX_FRAMES} from '../src/recovery-core.mjs';
 import S from '../src/studio-core.js';import G from '../src/graphics-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/preview-demo.js';import {sha256} from '../src/runtime-analysis.mjs';
 const C=makeRecovery({S,G,A,Demo}),{p,bytes}=C.demo(),original=bytes.slice();
@@ -24,6 +25,13 @@ C.nameRam(p,r,0x20,'player_x');assert.equal(S.load(S.serialize(p)).p.logic[r.rom
 assert.throws(()=>C.nameRam(p,r,0x20,'bad name'));const imp=C.importArts(p,r,player.cycle.artIds);assert.deepEqual(imp,{first:1,count:2});assert.ok(S.header(p,'sprites').includes('game_sprites'));
 const old=S.serialize(p);assert.throws(()=>C.importArts(p,r,[0,999]));assert.equal(S.serialize(p),old);
 const idle=(await C.capture({bytes,segments:parseScript('100 NONE')})).report;assert.equal(idle.tracks.find(t=>t.slot===0).links.length,0);assert.equal(idle.events.length,0);assert.equal(idle.frames.at(-1).ram[0x22],0);assert.equal(idle.tracks.find(t=>t.slot===2).links[0].address,0x25);
+const comparison=compareRecovery(idle,r);
+assert.ok(comparison.ram.some(x=>x.address===0x20));
+assert.ok(comparison.ram.some(x=>x.address===0x22&&x.first===27));
+assert.ok(!comparison.ram.some(x=>x.address===0x25));
+const idleAgain=(await C.capture({bytes,segments:parseScript('100 NONE')})).report;
+assert.equal(compareRecovery(idle,idleAgain).counts.different,0);
+assert.equal(compareRecovery(idle,idleAgain).oam.length,0);
 await assert.rejects(C.capture({bytes,segments:parseScript('1 NONE'),cancel:()=>true}),/отменена/);
 await assert.rejects(C.capture({bytes,warmup:301}),/Прогрев/);
 const mock=[0,1,2,3,4,5,6,7].map((f)=>({frame:f,ram:Array(2048).fill(0),changes:[],objects:f===2?[]:[{slot:0,x:f>=6?200+f:10+f,y:50,tile:1,h:8,attr:0,art:0}]}));

@@ -54,6 +54,7 @@ jobs:
       - run: node tests/preview.test.mjs
       - run: node tests/recovery-ui.test.mjs
       - run: node tests/recovery.test.mjs
+      - run: node tests/research-compare.test.mjs
       - run: node tests/rom-header.test.cjs
       - run: node tests/runtime-analysis.test.mjs
       - run: node tests/structure-ui.test.mjs
