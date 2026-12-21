@@ -2,6 +2,7 @@
 import {createCore,supportedMappers,rgba} from './nes-preview.mjs?v=0.14.0';
 import {DebugSession,hex} from './nes-debugger.mjs?v=0.8.0';
 import {sha256} from './runtime-analysis.mjs?v=0.8.0';
+import {createChrCatalog} from './chr-catalog.mjs?v=1';
 export const MAX_FRAMES=360,MAX_WARMUP=300,MAX_SEGMENTS=32,MAX_ART=256,MAX_EVENTS=4096;
 const CONTROLS=['LEFT','RIGHT','A','B','UP','DOWN','START','SELECT'];
 const PAD=[6,7,0,1,4,5,3,2];
@@ -31,10 +32,11 @@ export function makeRecovery({S,G,A,Demo}){
   if(arts.length>=MAX_ART){stats.artOverflow++;return null;}
   const id=arts.length;index.set(key,id);arts.push({id,w:im.w,h:im.h,p:im.p,colors:[...colors]});return id;
  }
- function snapshot(nes,frame,mask,prior,writer,arts,artIndex,stats){
+ function snapshot(nes,frame,mask,prior,writer,arts,artIndex,stats,catalog){
   const p=nes.ppu,ram=Array.from(nes.cpu.mem.slice(0,2048),v=>v&255),oam=Array.from(p.spriteMem.slice(0,256),v=>v&255);
   // Reading cached memory is non-invasive. OAM Y is one less than on-screen Y.
   const graphics=G.capture(p,{}),objects=[];
+  catalog.observe(graphics,frame,{background:!!p.f_bgVisibility,sprites:!!p.f_spVisibility});
   if(p.f_spVisibility)for(let i=0;i<64;i++){const o=G.object(graphics,i);if(!o.hidden)objects.push({slot:i,x:o.x,y:o.y+1,tile:o.tile,h:graphics.spriteHeight,attr:oam[i*4+2],art:artState(graphics,i,arts,artIndex,stats)});}
   const changes=[];
   if(prior)for(let i=0;i<2048;i++)if(prior.ram[i]!==ram[i]){const w=writer.get(i);changes.push({address:i,from:prior.ram[i],to:ram[i],pc:w?.pc??null,prg:w?.prg??null,writes:w?.writes??0});}
@@ -128,18 +130,19 @@ export function makeRecovery({S,G,A,Demo}){
   const writer=new Map(),cpu=nes.cpu,original=cpu.write;
   cpu.write=function(a,v){if(a>=0&&a<0x2000){const i=a&2047,r=debug.current;writer.set(i,{pc:r?.pc??null,prg:r?.byteOffsets[0]??null,writes:(writer.get(i)?.writes||0)+1});}return original.call(this,a,v);};
   const frames=[],arts=[],artIndex=new Map(),stats={artOverflow:0};
+  const catalog=createChrCatalog();
   const planned=warmup+segments.reduce((n,s)=>n+s.frames,0);let done=0;
   function check(){if(cancel())throw Error('Запись отменена');}
   async function step(){check();writer.clear();const r=debug.runFrame();fail(r.completed,'Лимит инструкций или остановка ядра');done++;if(done%6===0){onProgress(done,planned);await new Promise(r=>setTimeout(r,0));check();}}
   for(let i=0;i<warmup;i++)await step();
-  frames.push(snapshot(nes,0,0,null,writer,arts,artIndex,stats));
+  frames.push(snapshot(nes,0,0,null,writer,arts,artIndex,stats,catalog));
   for(const seg of segments){
    for(let i=0;i<8;i++)if(seg.mask&(1<<i))nes.buttonDown(1,PAD[i]);else nes.buttonUp(1,PAD[i]);
-   for(let i=0;i<seg.frames;i++){await step();frames.push(snapshot(nes,frames.length,seg.mask,frames.at(-1),writer,arts,artIndex,stats));}
+   for(let i=0;i<seg.frames;i++){await step();frames.push(snapshot(nes,frames.length,seg.mask,frames.at(-1),writer,arts,artIndex,stats,catalog));}
   }
   check();onProgress(done,planned);await new Promise(r=>setTimeout(r,0));check();
   const analysis=analyze(frames,arts);check();
-  const report={schema:'nes-vga-recovery-v1',romSha256,romName,source,mapper:rom.mapper,warmup,segments,frames,arts,...stats,...analysis,limitations:['OAM slots are not persistent object identities. Hidden, clipping, priority and scrolling may affect visibility.','AABB overlap is geometric, not collision detection by game code.','RAM sampled at frame boundaries; intermediate writes can be missed. Last bus writer is instruction PC context; interrupt/stack writes may be ambiguous. Physical PRG offset can be unknown.','RAM/OAM associations and repeated visual states are hypotheses, not recovered game semantics. No ROM included; artwork is derived from cached mapped CHR and may not reflect specialized mapper rendering.']};
+  const report={schema:'nes-vga-recovery-v1',romSha256,romName,source,mapper:rom.mapper,warmup,segments,frames,arts,chrCatalog:catalog.report(),...stats,...analysis,limitations:['OAM slots are not persistent object identities. Hidden, clipping, priority and scrolling may affect visibility.','AABB overlap is geometric, not collision detection by game code.','RAM sampled at frame boundaries; intermediate writes can be missed. Last bus writer is instruction PC context; interrupt/stack writes may be ambiguous. Physical PRG offset can be unknown.','RAM/OAM associations and repeated visual states are hypotheses, not recovered game semantics. No ROM included; artwork is derived from cached mapped CHR and may not reflect specialized mapper rendering.']};
   return {report,pixels:pixels?rgba(pixels,new Uint8ClampedArray(256*240*4)):null};
  }
  function importArts(project,report,ids){

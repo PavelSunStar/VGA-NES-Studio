@@ -47,3 +47,7 @@ ROM files are processed locally. Use only your own or authorized ROMs. No commer
 ## Multi-run PPU Recovery (E06/E07)
 
 [Объединение записей Level Recovery](docs/level-recovery-v016.md#multi-run-recovery-017) — до восьми запусков одной ROM, проверка начального PPU, каталог визуальных тайлов и спрайтов, варианты по ячейкам и сохранение правок автора. [Урок](book.html#multi-run-map-lab).
+
+## CHR Research Catalog (E06)
+
+[Динамический каталог CHR](docs/chr-catalog.md): 8×8, точная дедупликация 16 байт, ссылки фона/OAM, история восьми окон PPU, JSON и импорт Indexed8. [Интерактивный урок](book.html#chr-catalog-lab).

@@ -1051,6 +1051,28 @@ void draw(const GameState&amp; state, Video&amp; video);</code></pre>
 <p>Представь карту, нарисованную фонариком: сначала светишь на один экран, а потом идёшь дальше и дорисовываешь неизвестную часть. В NES Studio можно сохранить наблюдения первого прохода и добавить второй.</p>
 <ol><li>В Level Recovery Pro открой Original Scroll Lab, запиши <code>20 NONE</code>. Видно 16×15 ячеек (240).</li><li>Оставь настройки камеры и прогрев. Введи <code>210 RIGHT</code>, на следующей строке <code>16 LEFT</code>. Нажми «Добавить запись», а не «Восстановить карту».</li><li>Получи карту 32×15 (480 ячеек), на 240 ячеек больше. Одинаковые пиксели объединены, разные варианты не удаляются. Щёлкни ячейку, чтобы увидеть номера записей и число наблюдений.</li><li>Выбери вариант графики или нарисуй коллизию. Добавь ещё запись: изменения автора сохранятся. Экспортируй карту в редактируемый проект и передай в Paint / Game Constructor.</li></ol>
 <p>Начальный снимок PPU проверяется вместе с SHA-256 ROM. Это не доказательство, что две карты относятся к одной комнате; если игра переключает комнаты или меняет мир, начинай новую карту. Необнаруженные участки остаются неизвестными, а остановка персонажа не доказывает наличие стены. <a href="docs/level-recovery-v016.md">Описание и ограничения</a>.</p>
+<h2 id="chr-catalog-lab">Лаборатория: CHR — адрес тот же, рисунок другой</h2>
+<p>Представь ящик с маленькими рисунками. У каждого места есть адрес. Если заменить рисунок в ящике, адрес останется прежним. Так работает и окно памяти графики PPU: смена содержимого CHR меняет пиксели.</p>
+<div class="exercise">
+<div class="row"><canvas id="chrBookCanvas" width="8" height="8" style="width:128px;height:128px;image-rendering:pixelated;border:1px solid #456" aria-label="Учебный тайл 8 на 8"></canvas>
+<button id="chrBookSwitch" type="button">Показать вариант 2</button></div>
+<p id="chrBookBytes" role="status" style="overflow-wrap:anywhere">PPU $0000 — два учебных рисунка.</p>
+<p>Нажми кнопку: байты и рисунок меняются, адрес $0000 остаётся прежним. Это учебная модель, не аппаратный mapper.</p></div>
+<p>Тайл NES содержит 16 байт: первые 8 — младшие биты цвета каждой строки, следующие 8 — старшие. В каждом пикселе получается индекс 0–3. Палитра задаёт реальные цвета. Для непрозрачного фона индекс 0 — цвет фона, для спрайта — прозрачность.</p>
+<pre data-vga-code="cpp"><code>// Фрагмент C++: декодирование тайла 8×8.
+// bytes содержит 16 байт; координаты x и y — от 0 до 7.
+uint8_t readPixel(const uint8_t bytes[16], uint8_t x, uint8_t y) {
+    uint8_t shift = 7 - x;
+    uint8_t low = (bytes[y] &gt;&gt; shift) &amp; 1;
+    uint8_t high = (bytes[y + 8] &gt;&gt; shift) &amp; 1;
+
+    return low | (high &lt;&lt; 1);
+}</code></pre>
+<ol><li>В <a href="studio.html">NES Studio</a> открой Game Logic Recovery и Original Recovery Lab. Запиши стандартный сценарий.</li>
+<li>В «Каталог CHR» выбери фильтр «Спрайты». Нажми номер тайла, посмотри на 16 байт и адреса. Переключи цветовое представление между индексами и наблюдавшейся палитрой.</li>
+<li>Открой окна CHR по 1 КиБ. В оригинальном демо CHR статична: изменений окон нет, даже когда персонаж меняет позу через OAM.</li>
+<li>Импортируй 8×8 в спрайты Indexed8. Сохрани проект и открой в Paint Studio через существующий обмен VGA Link, чтобы нарисовать собственный вариант. Затем используй его в Game Constructor.</li></ol>
+<p>Каталог собирает только кэш PPU после каждого кадра; он не доказывает физический номер банка и не регистрирует все промежуточные записи. Ссылки nametable/OAM не равны видимости пикселей. Для собственных и разрешённых ROM. <a href="docs/chr-catalog.md">Формат отчёта и ограничения</a>.</p>
 <h2 id="structure-lab">Лаборатория: Game Structure Analyzer 0.17</h2>
 <p>Чтобы узнать, как хранится уровень, отделяйте чтение операндов данных от выборки инструкций. Сохраняйте PC, фактический CPU адрес, физическое PRG смещение и активный банковый контекст. Два прочитанных соседних байта могут быть указателем little endian, когда та же трасса содержит чтение его цели. Это гипотеза, а не доказанная таблица.</p>
 <pre data-vga-code="auto"><code>// Пример учебного формата: RLE (count, value), 0 — конец.
@@ -1237,4 +1259,5 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <script src="src/rom-analyzer.js?v=0.8.0"></script><script src="src/book-core.js?v=1"></script><script src="src/book.js?v=2"></script><script src="src/robot-jump-lab.js?v=1"></script><script src="src/robot-jump-ui.js?v=1"></script><script src="src/robot-collision-lab.js?v=1"></script><script src="src/robot-collision-ui.js?v=1"></script><script src="src/robot-animation-lab.js?v=1"></script><script src="src/robot-animation-ui.js?v=1"></script><script src="src/robot-guard-lab.js?v=1"></script><script src="src/robot-guard-ui.js?v=1"></script><script src="src/robot-audio-lab.js?v=1"></script><script src="src/robot-audio-ui.js?v=1"></script><script src="src/robot-events-lab.js?v=1"></script><script src="src/robot-events-ui.js?v=1"></script><script src="code-editor.js?v=1"></script><script src="src/robot-platform-lab.js?v=1"></script><script src="src/robot-platform-ui.js?v=1"></script>
 <script src="src/robot-boss-lab.js?v=1"></script><script src="src/robot-boss-ui.js?v=1"></script>
 <script src="src/robot-upgrade-lab.js?v=1"></script><script src="src/robot-upgrade-ui.js?v=1"></script>
+<script type="module" src="src/chr-book-lab.mjs?v=1"></script>
 </body></html>

@@ -1,4 +1,5 @@
-import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.15.0';
+import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.18.0';
+import {mountChrCatalog} from './chr-catalog-ui.mjs?v=1';
 import {compareRecovery} from './research-compare.mjs?v=1';
 import {hex} from './nes-debugger.mjs?v=0.8.0';
 export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onImport,onNamed,openPorting}){
@@ -10,6 +11,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  let epoch=0,busy=false,result=null,trackId=0,eventId=0,frame=0,trackPage=0,changePage=0,source='original';
  const data=()=>getSource(source),report=()=>result?.report,track=()=>report()?.tracks[trackId];
  const say=(v,bad=false)=>{txt('recStatus',v);status(v,bad);};
+ const chr=mountChrCatalog({getReport:report,getProject:()=>data().project,G,download,onImport,say});
  function opts(id,items,selected){const e=$(id);e.replaceChildren(...items.map(([v,t])=>{const o=el('option',t);o.value=String(v);return o;}));e.value=items.length?String(selected??items[0][0]):'';}
  function controls(){const ok=!!data().bytes;
   for(const id of ['recDemo','recSource','recScript','recWarm','recPortScript'])$(id).disabled=busy;
@@ -53,7 +55,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  function selectRam(a){const r=report(),name=data().project.logic?.[r.romSha256]?.ram?.[hex(a)];$('recRamAddr').value=hex(a);$('recRamName').value=name||'ram_'+hex(a);ramValue();}
  function ramValue(){const r=report(),s=$('recRamAddr').value.trim().replace(/^\$|^0x/i,'');if(!r||! /^[0-9a-f]{1,4}$/i.test(s)||parseInt(s,16)>2047){txt('recRamValue','Выберите RAM $0000–$07FF.');return;}const a=parseInt(s,16),v=r.frames[frame].ram[a],change=r.frames[frame].changes.find(c=>c.address===a);txt('recRamValue','Кадр '+frame+' · '+addr(a)+': '+v+' ('+addr(v,2)+')'+(change?' · '+change.from+' → '+change.to+' · PC '+addr(change.pc):' · без изменения в этом отсчёте'));}
  function frameView(){
-  const r=report();if(!r)return;frame=Math.max(0,Math.min(frame,r.frames.length-1));const f=r.frames[frame];$('recFrame').value=String(frame);txt('recFrameInfo','Кадр '+frame+' / '+(r.frames.length-1)+' · '+(frame?formatScript([{frames:1,mask:f.mask}]).slice(2):'baseline')+' · '+f.objects.length+' активных OAM · '+f.changes.length+' изменений RAM');
+  const r=report();if(!r)return;frame=Math.max(0,Math.min(frame,r.frames.length-1));const f=r.frames[frame];chr.windows(frame);$('recFrame').value=String(frame);txt('recFrameInfo','Кадр '+frame+' / '+(r.frames.length-1)+' · '+(frame?formatScript([{frames:1,mask:f.mask}]).slice(2):'baseline')+' · '+f.objects.length+' активных OAM · '+f.changes.length+' изменений RAM');
   $('recFramePrev').disabled=frame===0;$('recFrameNext').disabled=frame===r.frames.length-1;
   $('recOamRows').replaceChildren(...f.objects.map(o=>row([o.slot,o.x,o.y,addr(o.tile,2),addr(o.attr,2),o.h,o.art??'—'])));
   const changes=f.changes.filter(c=>$('recStack').checked||c.address<0x100||c.address>=0x200);
@@ -95,7 +97,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
   $('recFinal').getContext('2d').fillRect(0,0,256,240);if(result.pixels){const c=$('recFinal'),ctx=c.getContext('2d'),im=ctx.createImageData(256,240);im.data.set(result.pixels);ctx.putImageData(im,0,0);}
   $('recGroupRows').replaceChildren(...r.groups.map(g=>row([g.tracks.map(i=>'#'+i+' / OAM '+r.tracks[i].slot).join(' + '),g.dx,g.dy,g.aligned+'/'+g.samples,g.movementAligned+'/'+g.movementSamples])));
   opts('recEvent',r.events.map((e,i)=>[i,'Кадр '+e.frame+' · '+types[e.type]+' · '+e.tracks.map(x=>'#'+x).join(', ')]));eventId=0;eventView();
-  $('recFrame').max=String(r.frames.length-1);renderTrack();frameView();controls();
+  $('recFrame').max=String(r.frames.length-1);renderTrack();chr.render();frameView();controls();
  }
  const click=(id,fn)=>{$(id).onclick=async()=>{try{await fn();}catch(e){say(e.message,true);}};};
  $('recScript').value=DEMO_SCRIPT;$('recWarm').value='8';source=$('recSource').value;
