@@ -43,6 +43,7 @@ jobs:
       - run: node tests/graphics.test.mjs
       - run: node tests/level-recovery-ui.test.mjs
       - run: node tests/level-recovery.test.mjs
+      - run: node tests/level-merge.test.mjs
       - run: node tests/music.test.mjs
       - run: node tests/native-pipeline-ui.test.mjs
       - run: node tests/native-pipeline.test.mjs

@@ -43,3 +43,7 @@ ROM files are processed locally. Use only your own or authorized ROMs. No commer
 ## Исследование ROM: контрольный запуск E05/E09
 
 [Сравнение записи с NONE](docs/research-comparison.md) в Game Logic Recovery: разные наблюдения RAM/OAM, первый кадр расхождения, последние наблюдавшиеся PC/PRG и экспорт отчёта без ROM. Проверяется знанием поведения оригинальной тестовой ROM; семантика остаётся гипотезой.
+
+## Multi-run PPU Recovery (E06/E07)
+
+[Объединение записей Level Recovery](docs/level-recovery-v016.md#multi-run-recovery-017) — до восьми запусков одной ROM, проверка начального PPU, каталог визуальных тайлов и спрайтов, варианты по ячейкам и сохранение правок автора. [Урок](book.html#multi-run-map-lab).

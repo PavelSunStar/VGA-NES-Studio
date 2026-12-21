@@ -10,12 +10,16 @@ for(const [k,v] of Object.entries({Source:'original',Camera:'ppu',Warm:'8',Strid
 globalThis.document={getElementById:id=>{assert.ok(els[id],id);return els[id];},createElement:t=>new El(t)};globalThis.confirm=()=>true;
 let {p,bytes}=makeLevelRecovery({S,G,A,E,Demo}).demo(),exports=[],imported=-1;
 const ui=mountLevelRecovery({S,A,G,E,Demo,getSource:()=>({project:p,bytes}),loadDemo:d=>{p=d.p;bytes=d.bytes;},download:(n,d)=>exports.push([n,d]),status:()=>{},onImport:i=>{imported=i;}});
-ui.show();assert.equal(els.lrRun.disabled,false);await els.lrRun.onclick();assert.match(els.lrSummary.textContent,/32 × 15 · наблюдались 480\/480/);assert.equal(els.lrResults.hidden,false);
+ui.show();assert.equal(els.lrRun.disabled,false);const route=els.lrScript.value;
+els.lrScript.value='20 NONE';await els.lrRun.onclick();assert.match(els.lrSummary.textContent,/16 × 15 · наблюдались 240\/240/);
+assert.equal(els.lrExtend.disabled,false);els.lrScript.value=route;await els.lrExtend.onclick();
+assert.match(els.lrSummary.textContent,/32 × 15 · наблюдались 480\/480/);assert.match(els.lrEvidence.textContent,/Записей 2.*добавлено ячеек 240/);
+assert.equal(els.lrResults.hidden,false);
 els.lrMap.onclick({clientX:26*16+8,clientY:12*16+8});assert.match(els.lrCellInfo.textContent,/остановок 20/);
 els.lrApply.onclick();assert.match(els.lrSummary.textContent,/задано коллизий 1/);
 els.lrAddObject.onclick();assert.equal(els.lrPlaced.children.length,1);els.lrRemoveObject.onclick();assert.equal(els.lrPlaced.children.length,0);els.lrAddObject.onclick();
 els.lrBrush.value='solid';els.lrMap.onclick({clientX:15*16+8,clientY:13*16+8});assert.match(els.lrSummary.textContent,/задано коллизий 2/);
-els.lrExport.onclick();const r=JSON.parse(exports[0][1]);assert.equal(exports[0][0],'level-recovery.json');assert.equal(r.placements.length,1);
+els.lrExport.onclick();const r=JSON.parse(exports[0][1]);assert.equal(exports[0][0],'level-recovery.json');assert.equal(r.placements.length,1);assert.equal(r.runs.length,2);assert.equal(r.lastMerge.newCells,240);
 els.lrImport.onclick();assert.equal(imported,1);assert.equal(p.levels[1].col.reduce((a,b)=>a+b,0),2);assert.equal(E.level(p,1).objects[0].type,'coin');
 ui.hide();assert.equal(els.lrResults.hidden,false);ui.invalidate();assert.equal(els.lrResults.hidden,true);
 ui.show();els.lrScript.value='bad';await els.lrRun.onclick();assert.match(els.lrStatus.textContent,/Строка/);els.lrScript.value='360 NONE';const pending=els.lrRun.onclick();ui.hide();await pending;assert.equal(els.lrResults.hidden,true);

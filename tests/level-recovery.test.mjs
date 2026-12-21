@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mergeLevelReports} from '../src/level-merge.mjs';
 import {createCore} from '../src/nes-preview.mjs';
 import {makeLevelRecovery,scroll,unwrap} from '../src/level-recovery.mjs';
 import {parseScript} from '../src/recovery-core.mjs';
@@ -22,6 +23,20 @@ const old=S.serialize(p);wall.solid=2;assert.throws(()=>C.importLevel(p,r,'Bad')
 const full=S.project();full.tiles=Array.from({length:256},()=>S.blank(16,16));const before=S.serialize(full);assert.throws(()=>C.importLevel(full,r,'Full'),/256/);assert.equal(S.serialize(full),before);
 const ram=(await C.capture({bytes,cameraMode:'ram',ramX:0x22})).report;assert.deepEqual(ram.trajectory,r.trajectory);assert.deepEqual(ram.cells.map(c=>c.selected),r.cells.map(c=>c.selected));
 const idle=(await C.capture({bytes,segments:parseScript('20 NONE')})).report;assert.equal(idle.w,16);assert.equal(idle.cells.some(c=>c.blocked),false);
+// Independently reset the ROM, start with a single viewport, then extend the same map.
+const second=structuredClone(r);second.placements=[];
+idle.cells[0].selected=null;idle.cells[0].manualSelection=true;idle.cells[1].solid=1;
+const combined=mergeLevelReports(idle,second);
+assert.equal(combined.runs.length,2);assert.equal(combined.romSha256,r.romSha256);
+assert.deepEqual([combined.w,combined.h,combined.lastMerge.newCells],[32,15,240]);
+assert.equal(combined.cells.filter(c=>c.variants.length).length,480);
+assert.equal(combined.cells[0].selected,null);assert.equal(combined.cells[1].solid,1);
+assert.equal(combined.arts.length,11);assert.equal(combined.sprites.length,2);
+assert.equal(combined.cells[2].variants[0].runs.length,2);
+assert.equal(combined.cells[12*32+26].blocked,20);
+const target=S.project(),combinedIndex=C.importLevel(target,combined,'Combined map');
+assert.equal(target.levels[combinedIndex].w,32);assert.equal(target.levels[combinedIndex].col[1],1);
+assert.equal(target.levels[combinedIndex].map.length,480);
 await assert.rejects(C.capture({bytes,stride:0}),/1–30/);await assert.rejects(C.capture({bytes,cameraMode:'ram',ramX:2047}),/RAM/);await assert.rejects(C.capture({bytes,cancel:()=>true}),/отменена/);
 assert.equal(unwrap(510,2,512),514);assert.equal(unwrap(2,510,512),-2);assert.equal(unwrap(478,2,480),482);
 assert.deepEqual(scroll({vramTmpAddress:0x7dbf,fineX:2}),{x:506,y:351}); // t coarse X/Y, fine X/Y, nametable bits

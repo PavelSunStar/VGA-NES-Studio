@@ -1,4 +1,5 @@
-import {makeLevelRecovery,DEMO_SCRIPT} from './level-recovery.mjs?v=0.16.0';
+import {makeLevelRecovery,DEMO_SCRIPT} from './level-recovery.mjs?v=0.17.0';
+import {mergeLevelReports,MAX_RUNS} from './level-merge.mjs?v=1';
 import {parseScript,formatScript} from './recovery-core.mjs?v=0.15.0';
 export function mountLevelRecovery({S,G,A,E,Demo,getSource,loadDemo,download,status,onImport}){
  const C=makeLevelRecovery({S,G,A,E,Demo}),$=id=>document.getElementById(id);
@@ -10,24 +11,27 @@ export function mountLevelRecovery({S,G,A,E,Demo,getSource,loadDemo,download,sta
  const address=(id,blank=false)=>{const s=$(id).value.trim();if(blank&&!s)return null;if(!/^\$?[0-9a-f]{1,4}$/i.test(s))throw Error('RAM: hex адрес $0000–$07FE');return parseInt(s.replace('$',''),16);};
  function controls(){
   $('lrRun').disabled=running||!getSource($('lrSource').value)?.bytes;$('lrCancel').disabled=!running;
+  $('lrExtend').disabled=running||!report?.w||(report.runs?.length??1)>=MAX_RUNS||!getSource($('lrSource').value)?.bytes;
   for(const id of ['lrDemo','lrSource','lrWarm','lrStride','lrSlot','lrScript','lrCamera','lrPortScript'])$(id).disabled=running;
   $('lrRamX').disabled=$('lrRamY').disabled=running||$('lrCamera').value!=='ram';
   $('lrResults').hidden=!report;
+  $('lrCellUse').disabled=running||!report?.cells[selected]?.variants.length;
   $('lrExport').disabled=!report||running;$('lrImport').disabled=!report?.w||running;
-  $('lrAddObject').disabled=!report?.objects.length;$('lrRemoveObject').disabled=!report?.placements.length;
-  $('lrApply').disabled=!report?.cells.some(c=>c.blocked&&!c.pass&&!c.solid&&c.selected!==null);
+  $('lrAddObject').disabled=running||!report?.objects.length;$('lrRemoveObject').disabled=running||!report?.placements.length;
+  $('lrApply').disabled=running||!report?.cells.some(c=>c.blocked&&!c.pass&&!c.solid&&c.selected!==null);
  }
  function summary(){
   if(!report)return;const r=report,observed=r.cells.filter(c=>c.variants.length).length,conflicts=r.cells.filter(c=>c.variants.length>1).length,blocked=r.cells.filter(c=>c.blocked).length,solid=r.cells.filter(c=>c.solid).length;
   txt('lrSummary',r.w+' × '+r.h+' · наблюдались '+observed+'/'+r.cells.length+' · '+r.arts.length+' вариантов графики · конфликты '+conflicts+' · кандидаты '+blocked+' · задано коллизий '+solid+' · объектов '+r.placements.length);
-  txt('lrEvidence','Кадров '+r.trajectory.length+' · снимков '+r.samples+' · пропущено '+r.skipped+' (смена банков/графики '+r.bankChanges+', скачки/несогласованность '+r.jumps+') · начало карты ('+r.x+','+r.y+') · лимиты: карты '+r.overflow+', графика '+r.artOverflow+', OAM '+r.objectOverflow);
+  const frames=r.runs?r.runs.reduce((n,run)=>n+run.trajectory.length,0):r.trajectory.length;
+  txt('lrEvidence','Записей '+(r.runs?.length??1)+' · Кадров '+frames+' · снимков '+r.samples+' · пропущено '+r.skipped+' (смена банков/графики '+r.bankChanges+', скачки/несогласованность '+r.jumps+') · начало карты ('+r.x+','+r.y+') · лимиты: карты '+r.overflow+', графика '+r.artOverflow+', OAM '+r.objectOverflow+(r.lastMerge?' · добавлено ячеек '+r.lastMerge.newCells+', пересечение '+r.lastMerge.overlapCells+', новые варианты в '+r.lastMerge.conflicts+' ячейках':''));
  }
  function inspect(){
   const q=report?.cells[selected];
   if(!q){txt('lrCellInfo','Выберите ячейку на карте.');select('lrCellVariant',[]);$('lrCellUse').disabled=true;return;}
   txt('lrCellInfo','Мировая ячейка ('+q.x+','+q.y+') · наблюдений '+q.variants.reduce((n,v)=>n+v.count,0)+' · проходов центра OAM '+q.pass+' · остановок '+q.blocked+' · коллизия '+(q.solid?'задана':'не задана'));
-  select('lrCellVariant',q.variants.map(v=>[v.id,'#'+v.id+' · '+v.count+' снимков · кадр '+v.last]),q.variants.some(v=>v.id===q.selected)?q.selected:undefined);
-  $('lrCellUse').disabled=!q.variants.length;
+  select('lrCellVariant',q.variants.map(v=>[v.id,'#'+v.id+' · '+v.count+' снимков · '+(v.runs?v.runs.map(o=>'запись '+o.run+': '+o.count+' (кадр '+o.last+')').join('; '):'кадр '+v.last)]),q.variants.some(v=>v.id===q.selected)?q.selected:undefined);
+  $('lrCellUse').disabled=running||!q.variants.length;
  }
  function draw(){
   if(!report)return;const r=report;if(!r.w||!r.h){canvas.width=256;canvas.height=240;ctx.clearRect(0,0,256,240);return;}
@@ -70,34 +74,39 @@ export function mountLevelRecovery({S,G,A,E,Demo,getSource,loadDemo,download,sta
  $('lrPortScript').onclick=guard(()=>{const c=getSource($('lrSource').value)?.project?.porting;if(!c)throw Error('В проекте нет сценария Porting Assistant');$('lrScript').value=formatScript(parseScript(formatScript(c.segments)));$('lrWarm').value=String(c.warmup);msg('Сценарий скопирован. Проверьте источник ROM.');});
  $('lrSource').onchange=()=>{clear();msg('Источник изменён.');};$('lrCamera').onchange=controls;
  $('lrCancel').onclick=()=>{ticket++;running=false;msg('Запись отменена.');controls();};
- $('lrRun').onclick=async()=>{
-  if(running)return;const t=++ticket;running=true;clear();msg('Запись кадров…');
+ async function run(extend){
+  if(running||extend&&!report?.w)return;
+  const previous=report,t=++ticket;running=true;
+  if(!extend)clear();else controls();
+  msg(extend?'Дополнительная запись кадров…':'Запись кадров…');
   try{
    const source=$('lrSource').value,src=getSource(source),cameraMode=$('lrCamera').value;
    const result=await C.capture({bytes:src?.bytes,romName:src?.project.romName,source,segments:parseScript($('lrScript').value),warmup:numeric('lrWarm'),stride:numeric('lrStride'),playerSlot:numeric('lrSlot'),cameraMode,ramX:cameraMode==='ram'?address('lrRamX'):0,ramY:cameraMode==='ram'?address('lrRamY',true):null,cancel:()=>t!==ticket||!visible,onProgress:(n,total)=>{if(t===ticket)msg('Запись '+n+'/'+total+' кадров…');}});
-   if(t!==ticket)return;report=result.report;selected=-1;
+   if(t!==ticket)return;
+   report=extend?mergeLevelReports(previous,result.report):result.report;selected=-1;
    if(result.pixels){const im=last.createImageData(256,240);im.data.set(result.pixels);last.putImageData(im,0,0);}
    select('lrBrushTile',report.arts.map(a=>[a.id,'Тайл #'+a.id]));
-   select('lrObservation',report.objects.map(o=>[o.id,'Кадр '+o.frame+' · OAM '+o.slot+' · ('+o.x+','+o.y+')']),report.objects.find(o=>o.slot!==report.playerSlot)?.id);
-   $('lrName').value='Recovered '+(src.project.levels.length+1);
-   msg(report.w?'Запись завершена. Проверьте графику, коллизии и объекты.':'Нет пригодных снимков. Попробуйте увеличить прогрев или сменить область/сценарий.');render();
+   select('lrObservation',report.objects.map(o=>[o.id,'Запись '+(o.run??1)+' · кадр '+o.frame+' · OAM '+o.slot+' · ('+o.x+','+o.y+')']),report.objects.find(o=>o.slot!==report.playerSlot)?.id);
+   if(!extend)$('lrName').value='Recovered '+(src.project.levels.length+1);
+   msg(report.w?(extend?'Карта дополнена. Проверьте совмещение и варианты графики.':'Запись завершена. Проверьте графику, коллизии и объекты.'):'Нет пригодных снимков. Попробуйте увеличить прогрев или сменить область/сценарий.');render();
   }catch(e){if(t===ticket)msg(e.message);}
   finally{if(t===ticket){running=false;controls();}}
- };
+ }
+ $('lrRun').onclick=()=>run(false);$('lrExtend').onclick=()=>run(true);
  $('lrLayer').onchange=()=>draw();$('lrObservation').onchange=()=>draw();
  canvas.onclick=ev=>{
-  if(!report?.w)return;const b=canvas.getBoundingClientRect(),x=Math.floor((ev.clientX-b.left)/b.width*report.w),y=Math.floor((ev.clientY-b.top)/b.height*report.h);if(x<0||y<0||x>=report.w||y>=report.h)return;
+  if(running||!report?.w)return;const b=canvas.getBoundingClientRect(),x=Math.floor((ev.clientX-b.left)/b.width*report.w),y=Math.floor((ev.clientY-b.top)/b.height*report.h);if(x<0||y<0||x>=report.w||y>=report.h)return;
   selected=y*report.w+x;const q=report.cells[selected],brush=$('lrBrush').value;
   if(brush==='solid'){if(report.placements.some(p=>p.x===x&&p.y===y)){msg('Сначала удалите объект из этой ячейки.');return;}q.solid=1;}
   if(brush==='empty')q.solid=0;
-  if(brush==='tile'&&report.arts[Number($('lrBrushTile').value)])q.selected=Number($('lrBrushTile').value);
-  if(brush==='blank')q.selected=null;
+  if(brush==='tile'&&report.arts[Number($('lrBrushTile').value)]){q.selected=Number($('lrBrushTile').value);q.manualSelection=true;}
+  if(brush==='blank'){q.selected=null;q.manualSelection=true;}
   render();
  };
- $('lrCellUse').onclick=guard(()=>{const q=report.cells[selected],v=Number($('lrCellVariant').value);if(q.variants.some(a=>a.id===v)){q.selected=v;render();}});
- $('lrApply').onclick=guard(()=>{if(!confirm('Отметить предполагаемые препятствия как коллизии? Это гипотезы, а не результат анализа кода.'))return;for(const q of report.cells)if(q.blocked&&!q.pass&&q.selected!==null&&!report.placements.some(p=>p.x===q.x-report.x&&p.y===q.y-report.y))q.solid=1;render();});
- $('lrAddObject').onclick=guard(()=>{C.place(report,Number($('lrObservation').value),$('lrObjectType').value);render();});
- $('lrRemoveObject').onclick=guard(()=>{const i=Number($('lrPlaced').value);if(report.placements[i])report.placements.splice(i,1);render();});
+ $('lrCellUse').onclick=guard(()=>{if(running||selected<0)return;const q=report.cells[selected],v=Number($('lrCellVariant').value);if(q.variants.some(a=>a.id===v)){q.selected=v;q.manualSelection=true;render();}});
+ $('lrApply').onclick=guard(()=>{if(running)return;if(!confirm('Отметить предполагаемые препятствия как коллизии? Это гипотезы, а не результат анализа кода.'))return;for(const q of report.cells)if(q.blocked&&!q.pass&&q.selected!==null&&!report.placements.some(p=>p.x===q.x-report.x&&p.y===q.y-report.y))q.solid=1;render();});
+ $('lrAddObject').onclick=guard(()=>{if(running)return;C.place(report,Number($('lrObservation').value),$('lrObjectType').value);render();});
+ $('lrRemoveObject').onclick=guard(()=>{if(running)return;const i=Number($('lrPlaced').value);if(report.placements[i])report.placements.splice(i,1);render();});
  $('lrExport').onclick=guard(()=>download('level-recovery.json',JSON.stringify(report),'application/json'));
  $('lrImport').onclick=guard(()=>{
   const unknown=report.cells.filter(c=>c.selected===null).length;

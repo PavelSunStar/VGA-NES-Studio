@@ -76,3 +76,31 @@ can span multiple slots. No identity or gameplay role is inferred.
 Technical references: [PPU scrolling](https://www.nesdev.org/wiki/PPU_scrolling),
 [PPU nametables](https://www.nesdev.org/wiki/PPU_nametables), and
 [emulator tests](https://www.nesdev.org/wiki/Emulator_tests).
+
+## Multi-run Recovery (0.17)
+
+1. Open Original Scroll Lab and run `20 NONE`: a 16×15 (240-cell) map.
+2. Keep the warmup, camera mode, camera RAM addresses and player OAM slot.
+3. Enter `210 RIGHT` then `16 LEFT` on separate lines, click **Добавить запись**.
+   The original ROM yields 32×15 (480 observed cells), 240 newly observed cells;
+   identical graphics and sprite pixels are deduplicated.
+4. Inspect the conflicting versions (yellow outline), select tiles manually and
+   export the combined report or import it into the editable native project.
+
+Each additional run starts the ROM from reset, with the same warmup and first
+accepted cached PPU snapshot (SHA-256 of mapped patterns, nametables, RGB colors,
+background table, raw and world camera; first frame also matches). Matching ROM
+SHA-256 and settings are mandatory. The shared anchor is a conservative alignment
+check, not proof of semantic room identity. Repeated rooms or scrolling aliases
+can still overlap: start a new map for another room or reset state. No manual
+coordinate offset or auto room discovery yet.
+
+Up to eight runs per map; shared limits 128×128 cells, 512 tile graphics, 256
+sprite graphics and 4096 OAM samples. If the combined bounds/catalog overflow,
+the existing map is left intact. Capture-level skipped frames or buffer loss
+are reported separately. Unknown cells remain blank. Variants retain counts and
+last local frame by run; OAM observations include the run and original slot.
+Old selected tiles (including an explicitly erased cell), manual collisions
+and placements are kept, placements shift if the map origin expands. The old
+top-level trajectory describes the first run; the full paths are in `runs`.
+The JSON remains evidence without ROM; it is not an importable research workspace yet.

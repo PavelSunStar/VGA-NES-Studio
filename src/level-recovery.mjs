@@ -109,7 +109,7 @@ export function makeLevelRecovery({S,G,A,E,Demo}){
   // Mapper register writes during the visible field can change CHR or mirroring.
   const write=cpu.write;cpu.write=function(a,v){if(record&&ppu.line<240&&(a===0x4014||a>=0x4020))dirty=true;return write.call(this,a,v);};
   const m=merger(),trajectory=[],total=segments.reduce((n,s)=>n+s.frames,0),planned=warmup+total;
-  let done=0,frame=0,skipped=0,jumps=0,bankChanges=0;
+  let done=0,frame=0,skipped=0,jumps=0,bankChanges=0,anchor=null,anchorFrame=null;
   const checkCancel=()=>check(!cancel(),'Запись отменена');
   async function step(){
    checkCancel();snap=null;dirty=false;const r=debug.runFrame();check(r.completed,'Лимит инструкций или остановка ядра');done++;
@@ -136,12 +136,19 @@ export function makeLevelRecovery({S,G,A,E,Demo}){
      if(world&&Math.max(Math.abs(candidate.x-world.x),Math.abs(candidate.y-world.y))>128){skipped++;jumps++;continue;}
      world=candidate;
     }
+    if(anchor===null){
+     // The first accepted viewport anchors independent reset runs. No ROM bytes in report.
+     const g=snap.g;
+     anchor=JSON.stringify({world,raw,patterns:g.patterns,tables:g.tables,colors:g.colors,bgTable:g.bgTable});
+     anchorFrame=frame;
+    }
     trajectory.push({frame,...world,ppuX:raw.x,ppuY:raw.y});
     m.add(snap,world,frame,trajectory.length===1||(frame-1)%stride===0||frame===total,seg.mask,playerSlot);
    }
   }
   checkCancel();onProgress(done,planned);
-  const report={schema:'nes-vga-level-recovery-v1',romSha256,romName,source,mapper:rom.mapper,warmup,stride,playerSlot,cameraMode,ramX,ramY,segments,trajectory,skipped,jumps,bankChanges,...m.finish(),limitations:['Cached PPU state at start of visible scanline 0; not a full raster replay. Visible register/mapper writes and detectable bank changes are skipped. Internal mapper latch effects may remain.','Scroll unwrapping assumes continuous motion; RAM camera requires a fixed modulo relation. HUDs and repeated rooms may be spliced incorrectly. Only fully visible 16×16 cells are observed.','Blocked movement is a hypothesis, not proof of a collision. OAM slot positions are not semantic objects. Unknown cells import as a transparent blank tile with no collision. All collisions and objects require manual review.']};
+  const anchorSha256=anchor===null?null:await sha256(new TextEncoder().encode(anchor));checkCancel();
+  const report={schema:'nes-vga-level-recovery-v1',anchorSha256,anchorFrame,romSha256,romName,source,mapper:rom.mapper,warmup,stride,playerSlot,cameraMode,ramX,ramY,segments,trajectory,skipped,jumps,bankChanges,...m.finish(),limitations:['Cached PPU state at start of visible scanline 0; not a full raster replay. Visible register/mapper writes and detectable bank changes are skipped. Internal mapper latch effects may remain.','Scroll unwrapping assumes continuous motion; RAM camera requires a fixed modulo relation. HUDs and repeated rooms may be spliced incorrectly. Only fully visible 16×16 cells are observed.','Blocked movement is a hypothesis, not proof of a collision. OAM slot positions are not semantic objects. Unknown cells import as a transparent blank tile with no collision. All collisions and objects require manual review.']};
   return {report,pixels:pixels?rgba(pixels,new Uint8ClampedArray(256*240*4)):null};
  }
  function place(report,id,type){
