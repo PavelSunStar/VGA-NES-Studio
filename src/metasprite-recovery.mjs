@@ -138,7 +138,7 @@ export function assembleMetasprite(report, trackIds) {
         romSha256: report.romSha256, mapper: report.mapper,
         source: report.source, warmup: report.warmup, segments: report.segments,
         trackIds: [...trackIds], slots: tracks.map(track => track.slot),
-        first, last, w, h, anchor: {x: -left, y: -top},
+        first, last, w, h, anchor: {x: 0 - left, y: 0 - top},
         poses, runs, observations, cycle: findPoseCycle(runs),
         limitations: [
             'User-selected OAM tracks, not a proven game object.',
