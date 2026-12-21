@@ -51,3 +51,7 @@ ROM files are processed locally. Use only your own or authorized ROMs. No commer
 ## CHR Research Catalog (E06)
 
 [Динамический каталог CHR](docs/chr-catalog.md): 8×8, точная дедупликация 16 байт, ссылки фона/OAM, история восьми окон PPU, JSON и импорт Indexed8. [Интерактивный урок](book.html#chr-catalog-lab).
+
+## Sprite & Animation Recovery (E06)
+
+[Составной персонаж из OAM](docs/metasprite-recovery.md): единая рамка, позы, измеренные длительности, импорт последовательности Indexed8, JSON с происхождением. [Интерактивный урок](book.html#metasprite-lab).

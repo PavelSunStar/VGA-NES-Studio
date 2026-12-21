@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createChrCatalog,decodePattern,patternImage,MAX_PATTERNS} from '../src/chr-catalog.mjs';
+import {assembleMetasprite,importMetasprite,findPoseCycle} from '../src/metasprite-recovery.mjs';
 import {compareRecovery} from '../src/research-compare.mjs';
 import {makeRecovery,parseScript,formatScript,DEMO_SCRIPT,MAX_FRAMES} from '../src/recovery-core.mjs';
 import S from '../src/studio-core.js';import G from '../src/graphics-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/preview-demo.js';import {sha256} from '../src/runtime-analysis.mjs';
@@ -135,3 +136,61 @@ assert.equal(limited.droppedObservations,1024);
 assert.equal(limited.windows[0].spans.length,10);
 assert.ok(limited.windows[0].spans[9].patternIds.every(id=>id===null));
 console.log('CHR catalog: real recovery capture, raw byte decoding, exact 1 KiB change spans, 8x16 OAM, palette samples, and explicit capacity loss.');
+
+// Real original demo: OAM 0 (body) and 3 (head) move together.
+const meta=assembleMetasprite(r,r.groups[0].tracks);
+assert.deepEqual(meta.slots,[0,3]);
+assert.deepEqual([meta.w,meta.h,meta.anchor.x,meta.anchor.y],[8,16,0,8]);
+assert.equal(meta.observations.length,101);
+assert.equal(meta.poses.length,2);
+assert.ok(meta.observations.every(o=>o.parts[0].dy===0&&o.parts[1].dy===-8));
+assert.ok(meta.cycle.repetitions>=2);
+assert.equal(meta.cycle.uniformFrames,8);
+assert.ok(meta.cycle.durations.flat().every(n=>n===8));
+assert.equal(meta.runs[0].partialStart,true);
+assert.equal(meta.runs.at(-1).partialEnd,true);
+const firstMeta=p.sprites.length;
+assert.deepEqual(importMetasprite(p,meta,meta.cycle.poseIds,G,S),{first:firstMeta,count:2});
+assert.equal(p.sprites[firstMeta].h,16);
+assert.equal(S.load(S.serialize(p)).p.sprites[firstMeta].h,16);
+assert.ok(S.header(p,'sprites').includes('game_sprites'));
+const metaBefore=S.serialize(p);
+assert.throws(()=>importMetasprite(p,meta,[0,999],G,S));
+assert.equal(S.serialize(p),metaBefore);
+assert.throws(()=>assembleMetasprite(r,[0,0]));
+assert.throws(()=>assembleMetasprite(r,[0,999]));
+
+// Synthetic overlapping parts exercise priority, transparency, movement
+// relative to anchor, RGB deduplication and missing-art refusal.
+const solid=(color)=>({w:8,h:8,p:Array(64).fill(0),colors:[color]});
+const red=solid('#ff0000'),blue=solid('#0000ff');
+red.p[0]=32;
+const synthetic={
+    romSha256:r.romSha256, mapper:0, source:'original', warmup:0, segments:[],
+    arts:[red,blue],
+    tracks:[
+        {id:0,slot:3,start:0,end:1,samples:[
+            {frame:0,x:10,y:10,art:1},{frame:1,x:11,y:10,art:1}]},
+        {id:1,slot:0,start:0,end:1,samples:[
+            {frame:0,x:10,y:10,art:0},{frame:1,x:10,y:10,art:0}]}
+    ]
+};
+const overlap=assembleMetasprite(synthetic,[0,1]);
+assert.deepEqual([overlap.w,overlap.h,overlap.anchor.x],[9,8,1]);
+const image=overlap.poses[0];
+assert.equal(image.p[0],32);
+assert.equal(image.colors[image.p[1]],'#0000ff');
+assert.equal(image.colors[image.p[2]],'#ff0000');
+assert.equal(overlap.poses.length,2);
+assert.equal(overlap.cycle,null);
+synthetic.tracks[1].samples[1].art=null;
+assert.throws(()=>assembleMetasprite(synthetic,[0,1]),/пропущенный/);
+synthetic.tracks[1].samples[1].art=0;
+synthetic.tracks[1].samples[1].x=100;
+assert.throws(()=>assembleMetasprite(synthetic,[0,1]),/64×64/);
+const durations=[1,3,7,3,8,1].map((frames,i)=>({pose:i%2,frames,first:i,last:i}));
+const variable=findPoseCycle(durations);
+assert.equal(variable.repetitions,2);
+assert.equal(variable.uniformFrames,null);
+assert.deepEqual(variable.durations,[[3,3],[7,8]]);
+console.log('Metasprite Recovery: real 2-part 8x16 character, 8-frame phases, stable anchor, RGB overlap/priority, atomic native resource import and variable durations.');

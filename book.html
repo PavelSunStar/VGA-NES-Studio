@@ -1073,6 +1073,32 @@ uint8_t readPixel(const uint8_t bytes[16], uint8_t x, uint8_t y) {
 <li>Открой окна CHR по 1 КиБ. В оригинальном демо CHR статична: изменений окон нет, даже когда персонаж меняет позу через OAM.</li>
 <li>Импортируй 8×8 в спрайты Indexed8. Сохрани проект и открой в Paint Studio через существующий обмен VGA Link, чтобы нарисовать собственный вариант. Затем используй его в Game Constructor.</li></ol>
 <p>Каталог собирает только кэш PPU после каждого кадра; он не доказывает физический номер банка и не регистрирует все промежуточные записи. Ссылки nametable/OAM не равны видимости пикселей. Для собственных и разрешённых ROM. <a href="docs/chr-catalog.md">Формат отчёта и ограничения</a>.</p>
+<h2 id="metasprite-lab">Лаборатория: собери персонажа из частей</h2>
+<p>Представь робота из кубиков. Голова и туловище — два спрайта NES 8×8. Когда они перемещаются вместе, можно заподозрить, что это один персонаж. Соберём их на прозрачном холсте 8×16.</p>
+<div class="exercise">
+<div style="display:flex;gap:18px;align-items:end;flex-wrap:wrap">
+<div><p>Голова</p><canvas id="metaBookHead" width="8" height="8" style="width:64px;height:64px;image-rendering:pixelated" aria-label="Голова робота"></canvas></div>
+<div><p>Тело</p><canvas id="metaBookBody" width="8" height="8" style="width:64px;height:64px;image-rendering:pixelated" aria-label="Тело робота"></canvas></div>
+<div><p>Персонаж</p><canvas id="metaBookMerged" width="8" height="16" style="width:64px;height:128px;image-rendering:pixelated" aria-label="Составной робот"></canvas></div>
+</div>
+<label>Кадр наблюдения <input id="metaBookFrame" type="range" min="0" max="23" value="0"></label>
+<p id="metaBookInfo" role="status"></p>
+<p>Передвинь ползунок. Тело меняет позу через три кадра, а голова остаётся на месте относительно тела. Рамка не меняется.</p></div>
+<p>Якорь — точка привязки персонажа. Координаты остальных частей измеряются относительно него. Для вывода на ESP32-S3 можно заранее собрать картинки, хранить их как обычные Indexed8-спрайты и переключать номер кадра, не исполняя код NES.</p>
+<pre data-vga-code="cpp"><code>// Учебный фрагмент: два кадра по 8 тактов.
+// tick — счётчик обновлений нативной игры, не таймер NES.
+const uint8_t FRAME_COUNT = 2;
+const uint8_t FRAME_TICKS = 8;
+
+uint8_t animationFrame(uint32_t tick) {
+    uint32_t phase = tick / FRAME_TICKS;
+    return phase % FRAME_COUNT;
+}</code></pre>
+<ol><li>В <a href="studio.html">NES Studio</a> открой Game Logic Recovery → Original Recovery Lab. Запиши исходный сценарий.</li>
+<li>В «Sprite &amp; Animation Recovery» выбери предложенные треки 0 и 3. Нажми «Собрать персонажа».</li>
+<li>Проверь рамку 8×16, две позы и смещение головы (0, −8). Полные фазы наблюдаются по 8 кадров. Просмотри интервал каждой позы: первая и последняя могут быть неполными.</li>
+<li>Импортируй цикл в спрайты. Сохрани редактируемый проект, измени персонажа в Paint Studio и укажи диапазон кадров в Game Constructor. При нативной симуляции 60 обновлений/с начальное приближение — 8 тактов на фазу; проверь реальную скорость.</li></ol>
+<p>Это гипотеза о составе объекта, а не доказанная логика игры. Прозрачный пиксель не закрывает нижний спрайт; при наложении двух выбранных непрозрачных пикселей выигрывает меньший OAM-номер. Фон, ограничения сканлайна и обрезка экрана не моделируются. <a href="docs/metasprite-recovery.md">Формат и ограничения</a>.</p>
 <h2 id="structure-lab">Лаборатория: Game Structure Analyzer 0.17</h2>
 <p>Чтобы узнать, как хранится уровень, отделяйте чтение операндов данных от выборки инструкций. Сохраняйте PC, фактический CPU адрес, физическое PRG смещение и активный банковый контекст. Два прочитанных соседних байта могут быть указателем little endian, когда та же трасса содержит чтение его цели. Это гипотеза, а не доказанная таблица.</p>
 <pre data-vga-code="auto"><code>// Пример учебного формата: RLE (count, value), 0 — конец.
@@ -1260,4 +1286,5 @@ if (cutTime &gt;= 0 &amp;&amp; cutTime &lt; duration) {
 <script src="src/robot-boss-lab.js?v=1"></script><script src="src/robot-boss-ui.js?v=1"></script>
 <script src="src/robot-upgrade-lab.js?v=1"></script><script src="src/robot-upgrade-ui.js?v=1"></script>
 <script type="module" src="src/chr-book-lab.mjs?v=1"></script>
+<script type="module" src="src/metasprite-book-lab.mjs?v=1"></script>
 </body></html>

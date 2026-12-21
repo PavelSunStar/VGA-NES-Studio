@@ -1,5 +1,6 @@
 import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.18.0';
 import {mountChrCatalog} from './chr-catalog-ui.mjs?v=1';
+import {mountMetasprite} from './metasprite-ui.mjs?v=1';
 import {compareRecovery} from './research-compare.mjs?v=1';
 import {hex} from './nes-debugger.mjs?v=0.8.0';
 export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onImport,onNamed,openPorting}){
@@ -12,6 +13,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  const data=()=>getSource(source),report=()=>result?.report,track=()=>report()?.tracks[trackId];
  const say=(v,bad=false)=>{txt('recStatus',v);status(v,bad);};
  const chr=mountChrCatalog({getReport:report,getProject:()=>data().project,G,download,onImport,say});
+ const meta=mountMetasprite({getReport:report,getProject:()=>data().project,G,S,download,onImport,say});
  function opts(id,items,selected){const e=$(id);e.replaceChildren(...items.map(([v,t])=>{const o=el('option',t);o.value=String(v);return o;}));e.value=items.length?String(selected??items[0][0]):'';}
  function controls(){const ok=!!data().bytes;
   for(const id of ['recDemo','recSource','recScript','recWarm','recPortScript'])$(id).disabled=busy;
@@ -19,7 +21,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
   $('recCompare').disabled=!result||busy||!ok;$('recCompareExport').disabled=!comparison||busy;$('recCompareResults').hidden=!comparison;
   $('recResults').hidden=!result;$('recOpenPorting').disabled=busy;
  }
- function stop(){epoch++;busy=false;result=null;comparison=null;comparePage=0;trackId=eventId=frame=trackPage=changePage=0;controls();}
+ function stop(){epoch++;busy=false;result=null;comparison=null;comparePage=0;trackId=eventId=frame=trackPage=changePage=0;meta.reset();controls();}
  function show(){source=$('recSource').value;controls();if(!result)say(data().bytes?'Готово: выберите сценарий и запишите кадры.':'Откройте ROM или загрузите оригинальное демо.');}
  function drawArt(id){const a=report().arts[id],c=el('canvas');c.width=a.w;c.height=a.h;c.className='rec-art-canvas';const ctx=c.getContext('2d');
   for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const v=a.p[y*a.w+x];ctx.fillStyle=v===32?((x+y)&1?'#2a3a48':'#192630'):a.colors[v];ctx.fillRect(x,y,1,1);}return c;}
@@ -97,7 +99,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
   $('recFinal').getContext('2d').fillRect(0,0,256,240);if(result.pixels){const c=$('recFinal'),ctx=c.getContext('2d'),im=ctx.createImageData(256,240);im.data.set(result.pixels);ctx.putImageData(im,0,0);}
   $('recGroupRows').replaceChildren(...r.groups.map(g=>row([g.tracks.map(i=>'#'+i+' / OAM '+r.tracks[i].slot).join(' + '),g.dx,g.dy,g.aligned+'/'+g.samples,g.movementAligned+'/'+g.movementSamples])));
   opts('recEvent',r.events.map((e,i)=>[i,'Кадр '+e.frame+' · '+types[e.type]+' · '+e.tracks.map(x=>'#'+x).join(', ')]));eventId=0;eventView();
-  $('recFrame').max=String(r.frames.length-1);renderTrack();chr.render();frameView();controls();
+  $('recFrame').max=String(r.frames.length-1);renderTrack();chr.render();meta.render();frameView();controls();
  }
  const click=(id,fn)=>{$(id).onclick=async()=>{try{await fn();}catch(e){say(e.message,true);}};};
  $('recScript').value=DEMO_SCRIPT;$('recWarm').value='8';source=$('recSource').value;
