@@ -82,6 +82,8 @@ assert.deepEqual(multi.recordings[1].segments,[{frames:64,mask:0}]);
 const beforeMulti=p.sprites.length;
 await els.recMetaCollectionImportCycle.onclick();
 assert.deepEqual(imp,{first:beforeMulti,count:2});
+assert.deepEqual(p.spriteClips,[{name:'Без кнопок',mode:'loop',frames:[{sprite:beforeMulti,durationMs:133},{sprite:beforeMulti+1,durationMs:133}]}]);
+assert.deepEqual(S.load(S.serialize(p)).p.spriteClips,p.spriteClips);
 await els.recMetaSaveRecording.onclick();assert.match(lastStatus,/уже добавлен/);
 ui.hide();assert.ok(ui.getReport());ui.invalidate();assert.equal(els.recMetaCollection.hidden,true);assert.equal(els.recResults.hidden,true);assert.equal(ui.getReport(),undefined);
 els.recScript.value='bad';await els.recRun.onclick();assert.match(lastStatus,/Строка/);

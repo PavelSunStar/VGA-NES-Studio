@@ -167,3 +167,29 @@ export function importMetasprite(project, clip, ids, G, S) {
     project.sprites = temp.sprites;
     return {first, count: ids.length};
 }
+
+// Materialize one explicitly selected measured repetition as an editable clip.
+// NES observations remain in the research report; milliseconds use nominal 60 Hz.
+export function importTimedCycle(project, catalog, recording, repeat, G, S) {
+    const cycle = recording?.cycle;
+    requireThat(cycle && Number.isInteger(repeat) && repeat >= 0 && repeat < cycle.repetitions,
+        'Выберите измеренный повтор');
+    const temp = {...project, palette: project.palette.slice(), sprites: project.sprites.slice(),
+        spriteClips: [...(project.spriteClips || [])]};
+    const result = importMetasprite(temp, catalog, cycle.poseIds, G, S);
+    const base = recording.name.trim().slice(0, 40);
+    let name = base, suffix = 2;
+    while (temp.spriteClips.some(clip => clip.name.toLowerCase() === name.toLowerCase())) {
+        name = base + ' ' + suffix++;
+    }
+    const frames = cycle.durations.map((phase,i) => ({
+        sprite: result.first + i,
+        durationMs: Math.max(1, Math.round(phase[repeat] * 1000 / 60))
+    }));
+    temp.spriteClips.push({name,mode:'loop',frames});
+    S.validate(temp);
+    project.palette = temp.palette;
+    project.sprites = temp.sprites;
+    project.spriteClips = temp.spriteClips;
+    return {...result, name};
+}

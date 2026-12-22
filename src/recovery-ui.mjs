@@ -1,6 +1,6 @@
 import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.18.0';
 import {mountChrCatalog} from './chr-catalog-ui.mjs?v=1';
-import {mountMetasprite} from './metasprite-ui.mjs?v=2';
+import {mountMetasprite} from './metasprite-ui.mjs?v=3';
 import {compareRecovery} from './research-compare.mjs?v=1';
 import {hex} from './nes-debugger.mjs?v=0.8.0';
 export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onImport,onNamed,openPorting}){

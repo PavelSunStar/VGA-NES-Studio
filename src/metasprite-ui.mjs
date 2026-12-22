@@ -1,4 +1,4 @@
-import {assembleMetasprite, importMetasprite} from './metasprite-recovery.mjs?v=1';
+import {assembleMetasprite, importMetasprite, importTimedCycle} from './metasprite-recovery.mjs?v=2';
 
 import {addAnimationRecording} from './animation-catalog.mjs?v=1';
 
@@ -189,6 +189,7 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
         ]));
         showCollectionPose();
         const cycle = recording.cycle;
+        options('recMetaRepeat', cycle ? Array.from({length:cycle.repetitions}, (_,i)=>[i,'Повтор '+(i+1)]) : []);
         $('recMetaCollectionCycle').textContent = cycle
             ? 'Фазы ' + cycle.poseIds.map(id => '#' + id).join(' → ') +
                 ' · длительности NES: ' + cycle.durations.map(phase => phase.join('/')).join(' | ') +
@@ -254,7 +255,11 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
         if (catalog) collectionImport([Number($('recMetaCollectionPose').value)]);
     });
     $('recMetaCollectionImportCycle').onclick = guarded(() => {
-        if (selectedRecording()?.cycle) collectionImport(selectedRecording().cycle.poseIds);
+        if (!selectedRecording()?.cycle || isBusy()) return;
+        const result = importTimedCycle(getProject(), catalog, selectedRecording(),
+            Number($('recMetaRepeat').value), G, S);
+        onImport({first:result.first,count:result.count});
+        say('Создан редактируемый клип «'+result.name+'» с длительностями выбранного повтора (60 Гц).');
     });
     reset();
     return {render, reset, collectionControls};
