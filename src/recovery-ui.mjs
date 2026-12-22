@@ -1,6 +1,6 @@
 import {makeRecovery,DEMO_SCRIPT,parseScript,formatScript,MAX_FRAMES} from './recovery-core.mjs?v=0.18.0';
 import {mountChrCatalog} from './chr-catalog-ui.mjs?v=1';
-import {mountMetasprite} from './metasprite-ui.mjs?v=1';
+import {mountMetasprite} from './metasprite-ui.mjs?v=2';
 import {compareRecovery} from './research-compare.mjs?v=1';
 import {hex} from './nes-debugger.mjs?v=0.8.0';
 export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onImport,onNamed,openPorting}){
@@ -13,15 +13,15 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  const data=()=>getSource(source),report=()=>result?.report,track=()=>report()?.tracks[trackId];
  const say=(v,bad=false)=>{txt('recStatus',v);status(v,bad);};
  const chr=mountChrCatalog({getReport:report,getProject:()=>data().project,G,download,onImport,say});
- const meta=mountMetasprite({getReport:report,getProject:()=>data().project,G,S,download,onImport,say});
+ const meta=mountMetasprite({getReport:report,getProject:()=>data().project,G,S,download,onImport,say,isBusy:()=>busy});
  function opts(id,items,selected){const e=$(id);e.replaceChildren(...items.map(([v,t])=>{const o=el('option',t);o.value=String(v);return o;}));e.value=items.length?String(selected??items[0][0]):'';}
  function controls(){const ok=!!data().bytes;
   for(const id of ['recDemo','recSource','recScript','recWarm','recPortScript'])$(id).disabled=busy;
   $('recRun').disabled=busy||!ok;$('recCancel').disabled=!busy;$('recExport').disabled=!result||busy;
   $('recCompare').disabled=!result||busy||!ok;$('recCompareExport').disabled=!comparison||busy;$('recCompareResults').hidden=!comparison;
-  $('recResults').hidden=!result;$('recOpenPorting').disabled=busy;
+  $('recResults').hidden=!result;$('recOpenPorting').disabled=busy;meta.collectionControls();
  }
- function stop(){epoch++;busy=false;result=null;comparison=null;comparePage=0;trackId=eventId=frame=trackPage=changePage=0;meta.reset();controls();}
+ function stop(keepCollection=false){epoch++;busy=false;result=null;comparison=null;comparePage=0;trackId=eventId=frame=trackPage=changePage=0;meta.reset(keepCollection);controls();}
  function show(){source=$('recSource').value;controls();if(!result)say(data().bytes?'Готово: выберите сценарий и запишите кадры.':'Откройте ROM или загрузите оригинальное демо.');}
  function drawArt(id){const a=report().arts[id],c=el('canvas');c.width=a.w;c.height=a.h;c.className='rec-art-canvas';const ctx=c.getContext('2d');
   for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++){const v=a.p[y*a.w+x];ctx.fillStyle=v===32?((x+y)&1?'#2a3a48':'#192630'):a.colors[v];ctx.fillRect(x,y,1,1);}return c;}
@@ -106,7 +106,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  click('recDemo',()=>{if(!confirm('Загрузить оригинальное демо и заменить текущий проект?'))return;stop();$('recScript').value=DEMO_SCRIPT;$('recWarm').value='8';loadDemo(C.demo());});
  $('recSource').onchange=()=>{source=$('recSource').value;stop();show();};
  click('recPortScript',()=>{const c=data().project.porting;if(!c)throw Error('В проекте нет сценария Porting Assistant.');$('recScript').value=formatScript(c.segments);$('recWarm').value=String(c.warmup);say('Сценарий скопирован. Проверьте выбранный источник ROM.');});
- click('recRun',async()=>{const segments=parseScript($('recScript').value);const v=$('recWarm').value.trim();if(!v)throw Error('Укажите прогрев 0–300');const warmup=Number(v);stop();const token=epoch;busy=true;controls();
+ click('recRun',async()=>{const segments=parseScript($('recScript').value);const v=$('recWarm').value.trim();if(!v)throw Error('Укажите прогрев 0–300');const warmup=Number(v);stop(true);const token=epoch;busy=true;controls();
   try{const s=data(),out=await C.capture({bytes:s.bytes,romName:s.project.romName,source,segments,warmup,cancel:()=>token!==epoch,onProgress:(n,total)=>{if(token===epoch)txt('recStatus','Записываю '+n+' / '+total+' кадров…');}});
    if(token!==epoch)return;result=out;frame=0;trackId=0;render();say('Запись и анализ завершены.');
   }catch(e){if(token===epoch)say(e.message,true);}finally{if(token===epoch){busy=false;controls();}}});
@@ -127,7 +127,7 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  click('recComparePrev',()=>{comparePage--;renderComparison();});
  click('recCompareNext',()=>{comparePage++;renderComparison();});
  click('recCompareExport',()=>{if(comparison)download('nes-research-comparison.json',JSON.stringify(comparison,null,2),'application/json');});
- click('recCancel',()=>{stop();say('Запись отменена.');});
+ click('recCancel',()=>{stop(true);say('Запись отменена.');});
  click('recExport',()=>{if(result)download('game-logic-recovery.json',JSON.stringify(report()),'application/json');});
  $('recFilter').onchange=()=>{trackPage=0;trackRows();};click('recTrackPrev',()=>{trackPage--;trackRows();});click('recTrackNext',()=>{trackPage++;trackRows();});$('recArt').onchange=artPreview;$('recLink').onchange=linkSelect;click('recLinkUse',()=>linkSelect());
  click('recImportArt',()=>{if(result&&$('recArt').value!==''){const a=C.importArts(data().project,report(),[Number($('recArt').value)]);onImport(a);}});
@@ -137,5 +137,5 @@ export function mountRecovery({S,A,G,Demo,getSource,loadDemo,download,status,onI
  $('recStack').onchange=()=>{changePage=0;frameView();};click('recChangePrev',()=>{changePage--;frameView();});click('recChangeNext',()=>{changePage++;frameView();});
  $('recRamAddr').oninput=ramValue;click('recNameSave',()=>{if(!result)throw Error('Сначала запись');const a=$('recRamAddr').value.trim().replace(/^\$|^0x/i,'');if(!/^[0-9a-f]{1,4}$/i.test(a))throw Error('RAM hex $0000–$07FF');const n=$('recRamName').value.trim();C.nameRam(data().project,report(),parseInt(a,16),n);onNamed?.();say('Символ '+n+' сохранён для точной ROM. Сохраните проект JSON.');});
  click('recOpenPorting',()=>openPorting());
- return {show,hide(){if(busy){stop();say('Запись остановлена при закрытии редактора.');}},invalidate(){stop();},getReport(){return report();}};
+ return {show,hide(){if(busy){stop(true);say('Запись остановлена при закрытии редактора.');}},invalidate(){stop();},getReport(){return report();}};
 }

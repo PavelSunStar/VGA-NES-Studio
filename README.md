@@ -55,3 +55,7 @@ ROM files are processed locally. Use only your own or authorized ROMs. No commer
 ## Sprite & Animation Recovery (E06)
 
 [Составной персонаж из OAM](docs/metasprite-recovery.md): единая рамка, позы, измеренные длительности, импорт последовательности Indexed8, JSON с происхождением. [Интерактивный урок](book.html#metasprite-lab).
+
+## Animation Research Catalog (E06)
+
+[Мультизапись анимаций](docs/animation-catalog.md): общие RGB-позы, стабильный якорь, визуальные группы циклов, независимые длительности и происхождение. [Интерактивный урок](book.html#animation-catalog-lab).

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createChrCatalog,decodePattern,patternImage,MAX_PATTERNS} from '../src/chr-catalog.mjs';
 import {assembleMetasprite,importMetasprite,findPoseCycle} from '../src/metasprite-recovery.mjs';
+import {addAnimationRecording} from '../src/animation-catalog.mjs';
 import {compareRecovery} from '../src/research-compare.mjs';
 import {makeRecovery,parseScript,formatScript,DEMO_SCRIPT,MAX_FRAMES} from '../src/recovery-core.mjs';
 import S from '../src/studio-core.js';import G from '../src/graphics-core.js';import A from '../src/rom-analyzer.js';import Demo from '../src/preview-demo.js';import {sha256} from '../src/runtime-analysis.mjs';
@@ -194,3 +195,70 @@ assert.equal(variable.repetitions,2);
 assert.equal(variable.uniformFrames,null);
 assert.deepEqual(variable.durations,[[3,3],[7,8]]);
 console.log('Metasprite Recovery: real 2-part 8x16 character, 8-frame phases, stable anchor, RGB overlap/priority, atomic native resource import and variable durations.');
+
+// Two independent real captures, with and without player input.
+const idleMeta=assembleMetasprite(idle,[0,3]);
+const catalog1=addAnimationRecording(null,meta,'Движение');
+const originalCatalog=JSON.stringify(catalog1);
+const catalog2=addAnimationRecording(catalog1,idleMeta,'Без кнопок');
+assert.equal(JSON.stringify(catalog1),originalCatalog);
+assert.equal(catalog2.recordings.length,2);
+assert.equal(catalog2.poses.length,2);
+assert.equal(catalog2.cycleGroups.length,1);
+assert.deepEqual(catalog2.cycleGroups[0].recordings,[0,1]);
+assert.ok(catalog2.poses.every(pose=>pose.sources.length===2));
+assert.deepEqual(catalog2.recordings[1].segments,[{frames:100,mask:0}]);
+assert.deepEqual(catalog2.recordings[1].cycle.durations,idleMeta.cycle.durations);
+assert.equal(catalog2.recordings[1].observations.length,101);
+assert.throws(()=>addAnimationRecording(catalog2,idleMeta,'duplicate'),/уже добавлен/);
+assert.throws(()=>addAnimationRecording(catalog2,{...idleMeta,romSha256:'0'.repeat(64)},'wrong'),/Другая ROM/);
+assert.equal(JSON.stringify(catalog1),originalCatalog);
+
+// Union canvas grows to the left; old IDs and visible pixels survive.
+const expanded=addAnimationRecording(catalog2,overlap,'Другой размер');
+assert.deepEqual([expanded.w,expanded.h,expanded.anchor.x,expanded.anchor.y],[9,16,1,8]);
+assert.equal(expanded.poses[0].p[0],32);
+for(let y=0;y<16;y++){
+    assert.deepEqual(expanded.poses[0].p.slice(y*9+1,y*9+9),catalog2.poses[0].p.slice(y*8,y*8+8));
+}
+assert.deepEqual(expanded.recordings[0].cycle,catalog2.recordings[0].cycle);
+const firstCatalogSprite=p.sprites.length;
+assert.deepEqual(importMetasprite(p,expanded,expanded.recordings[0].cycle.poseIds,G,S),
+    {first:firstCatalogSprite,count:2});
+assert.equal(p.sprites[firstCatalogSprite].w,9);
+assert.equal(S.load(S.serialize(p)).p.sprites[firstCatalogSprite].w,9);
+
+// Rotation groups visual phases; different durations remain separate.
+const rotated={...meta,warmup:9,cycle:{...meta.cycle,
+    poseIds:meta.cycle.poseIds.slice().reverse(),
+    durations:meta.cycle.durations.slice().reverse().map(phase=>phase.map(n=>n+1)),
+    uniformFrames:9}};
+const rotation=addAnimationRecording(catalog2,rotated,'Другая скорость');
+assert.equal(rotation.cycleGroups.length,1);
+assert.deepEqual(rotation.cycleGroups[0].recordings,[0,1,2]);
+assert.equal(rotation.recordings[0].cycle.uniformFrames,8);
+assert.equal(rotation.recordings[2].cycle.uniformFrames,9);
+let full=catalog2;
+for(let warmup=20;warmup<26;warmup++){
+    full=addAnimationRecording(full,{...meta,warmup},'Запись '+warmup);
+}
+assert.equal(full.recordings.length,8);
+assert.throws(()=>addAnimationRecording(full,{...meta,warmup:26},'extra'),/Лимит 8/);
+assert.throws(()=>addAnimationRecording(catalog2,{...meta,warmup:27,w:64,anchor:{x:63,y:8}},'wide'),/64×64/);
+// Distinct RGB patterns exhaust the bounded common catalog atomically.
+function manyPoses(start,warmup){
+    const poses=Array.from({length:128},(_,id)=>({
+        id,w:meta.w,h:meta.h,colors:['#'+(start+id+1).toString(16).padStart(6,'0')],
+        p:Array(meta.w*meta.h).fill(0)
+    }));
+    return {...meta,warmup,poses,first:0,last:127,cycle:null,
+        runs:poses.map(pose=>({pose:pose.id,first:pose.id,last:pose.id,frames:1})),
+        observations:poses.map(pose=>({frame:pose.id,pose:pose.id,parts:[]}))};
+}
+const max1=addAnimationRecording(null,manyPoses(0,40),'first');
+const max2=addAnimationRecording(max1,manyPoses(128,41),'second');
+assert.equal(max2.poses.length,256);
+const maxBefore=JSON.stringify(max2);
+assert.throws(()=>addAnimationRecording(max2,manyPoses(256,42),'third'),/Лимит 256 поз/);
+assert.equal(JSON.stringify(max2),maxBefore);
+console.log('Animation catalog: 2 real recordings, 2 shared poses, visual cycle rotation, independent durations, stable anchor expansion, atomic limits and Indexed8 import.');

@@ -1,6 +1,8 @@
 import {assembleMetasprite, importMetasprite} from './metasprite-recovery.mjs?v=1';
 
-export function mountMetasprite({getReport, getProject, G, S, download, onImport, say}) {
+import {addAnimationRecording} from './animation-catalog.mjs?v=1';
+
+export function mountMetasprite({getReport, getProject, G, S, download, onImport, say, isBusy = () => false}) {
     const $ = id => document.getElementById(id);
     const el = (tag, text) => {
         const node = document.createElement(tag);
@@ -8,6 +10,7 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
         return node;
     };
     let clip = null;
+    let catalog = null;
 
     function options(id, items) {
         const control = $(id);
@@ -25,13 +28,17 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
         $('recMetaExport').disabled = true;
         $('recMetaImportPose').disabled = true;
         $('recMetaImportCycle').disabled = true;
+        $('recMetaSaveRecording').disabled = true;
     }
 
-    function reset() {
+    function reset(keepCollection = false) {
         clearClip();
         options('recMetaCandidate', []);
         $('recMetaTracks').value = '';
+        $('recMetaRecordingName').value = '';
         $('recMetaBuild').disabled = true;
+        if (!keepCollection) catalog = null;
+        renderCollection();
     }
 
     function chooseCandidate() {
@@ -43,7 +50,7 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
     }
 
     function render() {
-        reset();
+        reset(true);
         const report = getReport();
         if (!report) return;
         options('recMetaCandidate', report.groups.map((group, i) => [
@@ -117,6 +124,7 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
         $('recMetaImportCycle').disabled = !cycle;
         $('recMetaImportPose').disabled = false;
         $('recMetaExport').disabled = false;
+        $('recMetaSaveRecording').disabled = false;
     }
 
     function guarded(action) {
@@ -152,6 +160,102 @@ export function mountMetasprite({getReport, getProject, G, S, download, onImport
     $('recMetaExport').onclick = guarded(() => {
         if (clip && getReport()) download('nes-metasprite-recovery.json', JSON.stringify(clip), 'application/json');
     });
+    function selectedRecording() {
+        return catalog?.recordings[Number($('recMetaRecording').value)];
+    }
+
+    function collectionControls() {
+        $('recMetaCollectionImportPose').disabled = isBusy() || !catalog ||
+            $('recMetaCollectionPose').value === '';
+        $('recMetaCollectionImportCycle').disabled = isBusy() || !selectedRecording()?.cycle;
+    }
+
+    function showCollectionPose() {
+        if (!catalog) return;
+        const pose = catalog.poses[Number($('recMetaCollectionPose').value)];
+        if (!pose) return;
+        draw(pose, $('recMetaCollectionPreview'));
+        $('recMetaCollectionProvenance').textContent = 'Поза #' + pose.id + ' · записи: ' +
+            pose.sources.map(source => '#' + (source.recording + 1) +
+                ' / локальная поза ' + source.localPose).join(', ');
+        collectionControls();
+    }
+
+    function showRecording() {
+        const recording = selectedRecording();
+        if (!recording) return;
+        options('recMetaCollectionPose', [...new Set(recording.localPoseIds)].map(id => [
+            id, 'Поза #' + id
+        ]));
+        showCollectionPose();
+        const cycle = recording.cycle;
+        $('recMetaCollectionCycle').textContent = cycle
+            ? 'Фазы ' + cycle.poseIds.map(id => '#' + id).join(' → ') +
+                ' · длительности NES: ' + cycle.durations.map(phase => phase.join('/')).join(' | ') +
+                (cycle.uniformFrames === null ? ' · переменные' : ' · по ' + cycle.uniformFrames + ' кадров')
+            : 'Достоверного визуального повтора в этой записи нет.';
+        collectionControls();
+    }
+
+    function renderCollection(select = 0) {
+        $('recMetaCollection').hidden = !catalog;
+        if (!catalog) {
+            options('recMetaRecording', []);
+            options('recMetaCollectionPose', []);
+            collectionControls();
+            return;
+        }
+        $('recMetaCollectionSummary').textContent = catalog.recordings.length + ' / 8 записей · ' +
+            catalog.poses.length + ' уникальных поз · ' + catalog.cycleGroups.length +
+            ' визуальных групп циклов · рамка ' + catalog.w + '×' + catalog.h;
+        options('recMetaRecording', catalog.recordings.map(recording => [
+            recording.id, '#' + (recording.id + 1) + ' · ' + recording.name
+        ]));
+        $('recMetaRecording').value = String(Math.min(select, catalog.recordings.length - 1));
+        $('recMetaCollectionRows').replaceChildren(...catalog.recordings.map(recording => {
+            const row = el('tr');
+            const buttons = ['LEFT','RIGHT','A','B','UP','DOWN','START','SELECT'];
+            const scenario = recording.segments.map(segment => segment.frames + ' ' +
+                (buttons.filter((_,i) => segment.mask & (1 << i)).join('+') || 'NONE')).join(', ');
+            row.append(...[recording.name, scenario, recording.warmup,
+                recording.cycle?.repetitions ?? '—', recording.cycle?.uniformFrames ?? '—']
+                .map(value => el('td', value)));
+            return row;
+        }));
+        showRecording();
+    }
+
+    $('recMetaRecording').onchange = showRecording;
+    $('recMetaCollectionPose').onchange = showCollectionPose;
+    $('recMetaSaveRecording').onclick = guarded(() => {
+        if (!clip || !getReport() || isBusy()) return;
+        const name = $('recMetaRecordingName').value.trim() || 'Запись ' + ((catalog?.recordings.length ?? 0) + 1);
+        catalog = addAnimationRecording(catalog, clip, name);
+        $('recMetaRecordingName').value = '';
+        renderCollection(catalog.recordings.length - 1);
+        say('Запись добавлена. Теперь запишите другой сценарий и выберите того же персонажа.');
+    });
+    $('recMetaCollectionExport').onclick = guarded(() => {
+        if (catalog) download('nes-animation-catalog.json', JSON.stringify(catalog), 'application/json');
+    });
+    $('recMetaCollectionClear').onclick = guarded(() => {
+        if (catalog && confirm('Очистить каталог? Сначала экспортируйте нужные данные.')) {
+            catalog = null;
+            renderCollection();
+        }
+    });
+    function collectionImport(ids) {
+        if (!catalog || isBusy()) return;
+        const result = importMetasprite(getProject(), catalog, ids, G, S);
+        onImport(result);
+        say('Импортировано ' + result.count + ' поз из общего каталога.');
+    }
+    $('recMetaCollectionImportPose').onclick = guarded(() => {
+        if (catalog) collectionImport([Number($('recMetaCollectionPose').value)]);
+    });
+    $('recMetaCollectionImportCycle').onclick = guarded(() => {
+        if (selectedRecording()?.cycle) collectionImport(selectedRecording().cycle.poseIds);
+    });
     reset();
-    return {render, reset};
+    return {render, reset, collectionControls};
 }
